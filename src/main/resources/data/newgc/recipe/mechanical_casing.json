@@ -3,7 +3,7 @@
   "category": "misc",
   "pattern": [
     "IZI",
-    "ZHZ",
+    "ZCZ",
     "IZI"
   ],
   "key": {
@@ -13,8 +13,8 @@
     "Z": {
       "item": "newgc:zinc_plate"
     },
-    "H": {
-      "item": "newgc:iron_hammer"
+    "C": {
+      "item": "minecraft:copper_ingot"
     }
   },
   "result": {

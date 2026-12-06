@@ -27,9 +27,9 @@ public class JupiterThunderHandler {
     private static final int COOLDOWN_MAX_CALM = 600;
     private static final int COOLDOWN_MIN_CALM = 400;
 
-    // 暴烈期（t=1）：0.1~0.4秒劈一次（狂轰滥炸）
-    private static final int COOLDOWN_MAX_STORM = 8;
-    private static final int COOLDOWN_MIN_STORM = 2;
+    // 暴烈期（t=1）：0.05~0.3秒劈一次（狂轰滥炸）
+    private static final int COOLDOWN_MAX_STORM = 6;
+    private static final int COOLDOWN_MIN_STORM = 1;
 
     // ===== 归一化参考值 =====
     private static final float NORM_SUDDEN = JupiterStormManager.SUDDEN_REFERENCE;
@@ -71,6 +71,18 @@ public class JupiterThunderHandler {
         // 归一化到 0~1
         float t = Math.min(1f, smoothed / NORM_SUDDEN);
 
+        // 阶段下限：PEAK / SUDDEN 直接进入高频雷击，而不是等到强度满格才开始。
+        float phaseFloor = switch (JupiterStormManager.getCurrentPhase()) {
+            case CALM -> 0.0f;
+            case RISING -> 0.35f;
+            case PEAK -> 0.80f;
+            case SUDDEN -> 1.0f;
+            case FALLING -> 0.20f;
+        };
+        t = Math.max(t, phaseFloor);
+        // smoothstep：强度越接近暴烈，频率提升越明显。
+        t = t * t * (3.0f - 2.0f * t);
+
         // ===== 冷却倒计时 =====
         int cooldown = COOLDOWNS.getOrDefault(key, 0);
         if (cooldown > 0) {
@@ -84,11 +96,11 @@ public class JupiterThunderHandler {
             return;
         }
 
-        // 1. 决定劈雷数量 (t=0时最多1道，t=1时最多7道)
+        // 1. 决定劈雷数量 (t=0时最多1道，t=1时最多4道)
+        // 频率提高后单次数量不宜过多，否则同屏闪电实体过多会掉帧。
         int extra = 0;
         if (t > 0.2f) {
-            // 线性增长，烈度只要稍微上去一点，就会开始多劈
-            extra = jupiter.random.nextInt((int)(t * 6) + 1);
+            extra = jupiter.random.nextInt((int) (t * 3) + 1);
         }
         int boltCount = 1 + extra;
 

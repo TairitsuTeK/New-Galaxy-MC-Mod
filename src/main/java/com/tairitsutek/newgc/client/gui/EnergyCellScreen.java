@@ -31,17 +31,9 @@ public class EnergyCellScreen extends StyledContainerScreen<EnergyCellMenu> {
     protected void renderBg(@NotNull GuiGraphics g, float partialTick, int mouseX, int mouseY) {
         int x = (width - imageWidth) / 2;
         int y = (height - imageHeight) / 2;
-        UiTheme.screen(g, x, y, imageWidth, imageHeight);
-        UiTheme.verticalBar(g, x + 64, y + 18, 48, 48,
-                menu.getEnergyStored(), menu.getMaxEnergyStored(),
-                0xFF17506C, 0xFF8DEBFF);
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 9; col++) {
-                UiTheme.slot(g, x + 8 + col * 18, y + 84 + row * 18);
-            }
-        }
-        for (int col = 0; col < 9; col++) {
-            UiTheme.slot(g, x + 8 + col * 18, y + 142);
-        }
+        GcGui.panel(g, x, y, imageWidth, imageHeight);
+        GcGui.capacitor(g, x + 64, y + 18, 48, 48,
+                menu.getEnergyStored(), menu.getMaxEnergyStored(), false);
+        GcGui.inventory(g, x, y);
     }
 }

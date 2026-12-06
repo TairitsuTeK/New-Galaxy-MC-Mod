@@ -2,6 +2,7 @@ package com.tairitsutek.newgc.Planets.mars.client;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
+import com.tairitsutek.newgc.client.HighAltitudeSky;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -23,12 +24,22 @@ public class MarsVolcanoHandler {
     private static final int BURST_PARTICLES = 60;
     private static final int STEADY_PARTICLES = 35;
 
+    /** 预构造方块粒子参数，避免喷发时每颗粒子都新建对象。 */
+    private static final BlockParticleOption ORANGE_DUST =
+            new BlockParticleOption(ParticleTypes.FALLING_DUST,
+                    Blocks.ORANGE_CONCRETE.defaultBlockState());
+    private static final BlockParticleOption BLACK_DUST =
+            new BlockParticleOption(ParticleTypes.FALLING_DUST,
+                    Blocks.BLACK_CONCRETE.defaultBlockState());
+
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null || mc.player == null) return;
         if (!level.dimension().equals(ModDimensions.MARS_LEVEL_KEY)) return;
+        // 脚下本星球贴图出现后，不再继续生成星球环境粒子。
+        if (HighAltitudeSky.shouldStopPlanetAmbientParticles()) return;
 
         if (!MarsVolcanoClientCache.isErupting()) return;
 
@@ -117,13 +128,9 @@ public class MarsVolcanoHandler {
 
             float r2 = RNG.nextFloat();
             if (r2 < 0.5f) {
-                level.addParticle(new BlockParticleOption(ParticleTypes.FALLING_DUST,
-                                Blocks.ORANGE_CONCRETE.defaultBlockState()),
-                        px, py, pz, vx, vy, vz);
+                level.addParticle(ORANGE_DUST, px, py, pz, vx, vy, vz);
             } else if (r2 < 0.8f) {
-                level.addParticle(new BlockParticleOption(ParticleTypes.FALLING_DUST,
-                                Blocks.BLACK_CONCRETE.defaultBlockState()),
-                        px, py, pz, vx, vy, vz);
+                level.addParticle(BLACK_DUST, px, py, pz, vx, vy, vz);
             } else {
                 level.addParticle(ParticleTypes.LARGE_SMOKE, px, py, pz,
                         vx * 1.5, vy, vz * 1.5);

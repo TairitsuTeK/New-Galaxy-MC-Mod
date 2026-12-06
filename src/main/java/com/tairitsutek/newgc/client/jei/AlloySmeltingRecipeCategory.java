@@ -2,7 +2,7 @@ package com.tairitsutek.newgc.client.jei;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.block.MachinesBlock;
-import com.tairitsutek.newgc.client.gui.UiTheme;
+import com.tairitsutek.newgc.client.gui.GcGui;
 import com.tairitsutek.newgc.recipe.AlloySmeltingRecipe;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
@@ -44,12 +44,12 @@ public class AlloySmeltingRecipeCategory implements IRecipeCategory<AlloySmeltin
 
     @Override
     public int getWidth() {
-        return 160;
+        return 176;
     }
 
     @Override
     public int getHeight() {
-        return 96;
+        return 76;
     }
 
     @Override
@@ -67,22 +67,24 @@ public class AlloySmeltingRecipeCategory implements IRecipeCategory<AlloySmeltin
     public void setRecipe(IRecipeLayoutBuilder builder, AlloySmeltingRecipe recipe,
                           @NotNull IFocusGroup focuses) {
         if (!recipe.ingredients().isEmpty()) {
-            builder.addInputSlot(20, 28).addIngredients(recipe.ingredients().get(0));
+            builder.addInputSlot(47, 24).addIngredients(recipe.ingredients().get(0));
         }
         if (recipe.ingredients().size() > 1) {
-            builder.addInputSlot(20, 56).addIngredients(recipe.ingredients().get(1));
+            builder.addInputSlot(47, 48).addIngredients(recipe.ingredients().get(1));
         }
-        builder.addOutputSlot(132, 42).addItemStack(recipe.getResult());
+        builder.addOutputSlot(116, 34).addItemStack(recipe.getResult());
     }
 
     @Override
     public void draw(AlloySmeltingRecipe recipe, @NotNull IRecipeSlotsView recipeSlotsView,
                      GuiGraphics guiGraphics, double mouseX, double mouseY) {
-        UiTheme.screen(guiGraphics, 0, 0, getWidth(), getHeight());
-        UiTheme.slot(guiGraphics, 20, 28);
-        UiTheme.slot(guiGraphics, 20, 56);
-        UiTheme.slot(guiGraphics, 132, 42);
-        UiTheme.progressBar(guiGraphics, 52, 46, 56, 8,
-                1, 1, 0xFF5B4B2A, 0xFFEBC27A);
+        GcGui.panel(guiGraphics, 0, 0, getWidth(), getHeight());
+        GcGui.slot(guiGraphics, 47, 24);
+        GcGui.slot(guiGraphics, 47, 48);
+        GcGui.slot(guiGraphics, 116, 34);
+        GcGui.capacitor(guiGraphics, 10, 20, 14, 46,
+                JeiMachineAnimation.energy(1000), 1000, false);
+        GcGui.arrow(guiGraphics, 78, 34,
+                JeiMachineAnimation.progress(1000), 1000);
     }
 }

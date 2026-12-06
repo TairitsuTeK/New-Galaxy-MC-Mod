@@ -26,8 +26,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * 发射平台方块实体。
  * <p>
- * 多个方块共同组成 2x2 结构，火箭由结构最小角（控制器）上的方块实体统一管理，
- * 火箭本体的落点固定为 2x2 平台的中心。
+ * 多个方块共同组成 3x3 结构，火箭由结构最小角（控制器）上的方块实体统一管理，
+ * 火箭本体的落点固定为 3x3 平台的中心。
  */
 public class LaunchPadBlockEntity extends BlockEntity {
 
@@ -48,7 +48,7 @@ public class LaunchPadBlockEntity extends BlockEntity {
         if (pad.cooldown > 0) {
             pad.cooldown--;
         }
-        // 只有 2x2 控制器负责红石点火，避免四块平台各点一次
+        // 只有 3x3 控制器负责红石点火，避免四块平台各点一次
         if (!LaunchPadBlock.isController(level, pos)) {
             return;
         }
@@ -60,7 +60,7 @@ public class LaunchPadBlockEntity extends BlockEntity {
 
     //region 结构位置
     /**
-     * 该方块所属 2x2 结构的最小角；结构不完整时退回自身坐标。
+     * 该方块所属 3x3 结构的最小角；结构不完整时退回自身坐标。
      */
     public BlockPos getAnchor() {
         BlockPos controller = LaunchPadBlock.findController(this.level, this.worldPosition);
@@ -88,7 +88,7 @@ public class LaunchPadBlockEntity extends BlockEntity {
     }
 
     /**
-     * 以 anchor（2x2 最小角）为基准查找火箭，不要求结构当前仍然完整。
+     * 以 anchor（3x3 最小角）为基准查找火箭，不要求结构当前仍然完整。
      * <p>
      * 破坏平台时需要通过它清理火箭，因此搜索范围覆盖整个结构并向上留出火箭高度。
      */
@@ -127,7 +127,7 @@ public class LaunchPadBlockEntity extends BlockEntity {
     //endregion
     //region 停靠与收回
     /**
-     * 在 2x2 平台中心停靠一枚新火箭。
+     * 在 3x3 平台中心停靠一枚新火箭。
      *
      * @return 是否成功停靠（结构不完整或已有火箭时返回 false）
      */
@@ -141,6 +141,11 @@ public class LaunchPadBlockEntity extends BlockEntity {
         }
         BlockPos anchor = this.getAnchor();
         if (!LaunchPadBlock.isCompletePad(serverLevel, anchor)) {
+            return false;
+        }
+        // 四阶重型火箭只能停靠在二阶发射平台上。
+        if (tier >= RocketDestinations.TIER_4
+                && !LaunchPadBlock.isAdvancedPad(serverLevel, anchor)) {
             return false;
         }
         if (this.locateRocket(anchor) != null) {
@@ -204,9 +209,45 @@ public class LaunchPadBlockEntity extends BlockEntity {
     //endregion
 
     //region 点火
+    /** 附近 16 格内是否有创造模式玩家；没有则提示最近的玩家。 */
+    private boolean hasNearbyCreativePlayer() {
+        if (this.level == null) {
+            return false;
+        }
+        double rangeSq = 16.0D * 16.0D;
+        Player nearest = null;
+        double bestDistance = rangeSq;
+        boolean creative = false;
+        for (Player player : this.level.players()) {
+            double distance = player.distanceToSqr(
+                    this.worldPosition.getX() + 0.5D,
+                    this.worldPosition.getY() + 0.5D,
+                    this.worldPosition.getZ() + 0.5D);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                nearest = player;
+            }
+            if (player.isCreative() && distance < rangeSq) {
+                creative = true;
+            }
+        }
+        if (!creative && nearest != null) {
+            nearest.displayClientMessage(
+                    Component.translatable("message.newgc.rocket.creative_only"), true);
+        }
+        return creative;
+    }
+
     public boolean tryIgnite() {
         RocketEntity rocket = this.findRocket();
         if (rocket == null || !rocket.isReadyToLaunch()) {
+            return false;
+        }
+
+        // 燃料系统尚未开放消耗逻辑：红石点火也要求附近有创造模式玩家。
+        if (!this.hasNearbyCreativePlayer()) {
+            // 避免红石持续供能时每 tick 重复提示。
+            this.cooldown = 40;
             return false;
         }
 

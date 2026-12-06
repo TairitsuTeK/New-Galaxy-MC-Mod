@@ -2,6 +2,7 @@ package com.tairitsutek.newgc.Planets.venus.client;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
+import com.tairitsutek.newgc.client.HighAltitudeSky;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -32,6 +33,8 @@ public class VenusParticleHandler {
         ClientLevel level = mc.level;
         if (level == null || mc.player == null) return;
         if (!level.dimension().equals(ModDimensions.VENUS_LEVEL_KEY)) return;
+        // 脚下本星球贴图出现后，不再继续生成星球环境粒子。
+        if (HighAltitudeSky.shouldStopPlanetAmbientParticles()) return;
 
         RandomSource random = level.random;
         Vec3 playerPos = mc.player.position();

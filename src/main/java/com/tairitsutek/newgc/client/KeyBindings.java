@@ -4,7 +4,6 @@ import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.client.debug.HudInteractionState;
 import com.tairitsutek.newgc.config.NewGalaxyConfig;
 import com.tairitsutek.newgc.entity.RocketEntity;
-import com.tairitsutek.newgc.event.oxygen.ResetTankPacket;
 import com.tairitsutek.newgc.item.ToolsItem;
 import com.tairitsutek.newgc.gui.StarMapScreen;
 import com.tairitsutek.newgc.network.OpenRocketStoragePacket;
@@ -34,14 +33,6 @@ public class KeyBindings {
             "key.categories.newgc"
     );
 
-    public static final KeyMapping RESET_TANK = new KeyMapping(
-            "key.newgc.reset_tank",
-            KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_R,
-            "key.categories.newgc"
-    );
-
     // ===== 新增：左 Alt 呼出鼠标（仅调试模式有效）=====
     public static final KeyMapping TOGGLE_HUD_MOUSE = new KeyMapping(
             "key.newgc.toggle_hud_mouse",
@@ -60,12 +51,21 @@ public class KeyBindings {
             "key.categories.newgc"
     );
 
+    /** 打开 12 格银河装备栏。 */
+    public static final KeyMapping OPEN_GEAR = new KeyMapping(
+            "key.newgc.gear",
+            KeyConflictContext.IN_GAME,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_G,
+            "key.categories.newgc"
+    );
+
     @SubscribeEvent
     public static void registerKeys(RegisterKeyMappingsEvent event) {
         event.register(OPEN_STAR_MAP);
-        event.register(RESET_TANK);
         event.register(TOGGLE_HUD_MOUSE);   // ← 新增
         event.register(OPEN_ROCKET_STORAGE);
+        event.register(OPEN_GEAR);
     }
 
     @SubscribeEvent
@@ -103,11 +103,6 @@ public class KeyBindings {
             mc.setScreen(new StarMapScreen());
         }
 
-        if (RESET_TANK.consumeClick()) {
-            PacketDistributor.sendToServer(new ResetTankPacket());
-        }
-
-        // ===== 新增：左 Alt 呼出/锁定鼠标 =====
         // 只有开启调试模式才响应
         if (NewGalaxyConfig.CLIENT.debugMode.get() && TOGGLE_HUD_MOUSE.consumeClick()) {
             HudInteractionState.toggle();

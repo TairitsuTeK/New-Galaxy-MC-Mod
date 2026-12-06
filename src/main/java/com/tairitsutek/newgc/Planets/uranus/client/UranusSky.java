@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
+import com.tairitsutek.newgc.client.render.VanillaSky;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.GameRenderer;
@@ -71,11 +72,25 @@ public final class UranusSky {
 
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         float timeOfDay = mc.level.getTimeOfDay(partialTick);
+        // 原版天空亮度：天王星大气以甲烷为主，天顶呈淡青色，夜间保留 12% 底色。
+        float skyBrightness = VanillaSky.brightness(mc.level, partialTick);
+        float daylight = skyBrightness * skyBrightness * (3.0F - 2.0F * skyBrightness);
+        float skyLight = 0.12F + 0.88F * daylight;
 
         Matrix4fStack mvStack = RenderSystem.getModelViewStack();
         mvStack.pushMatrix();
         mvStack.mul(event.getModelViewMatrix());
         mvStack.rotateY((float) Math.toRadians(-90.0f));
+        RenderSystem.applyModelViewMatrix();
+
+        // 与原版一致：相机上方的天空圆盘 + FOG_SKY 逐片元雾，
+        // 天顶是淡青色甲烷霾，靠近地平线平滑过渡到更亮的青白色雾。
+        VanillaSky.render(
+                0.60F * skyLight,
+                0.82F * skyLight,
+                0.86F * skyLight);
+
+        mvStack.pushMatrix();
         mvStack.rotateX((float) Math.toRadians(timeOfDay * 360.0f));
         RenderSystem.applyModelViewMatrix();
 
@@ -89,13 +104,14 @@ public final class UranusSky {
                 GlStateManager.DestFactor.ZERO
         );
 
-        renderStars("uranus".hashCode());
+        renderStars("uranus".hashCode(), 1.0F - daylight);
         renderSun();
 
         for (int i = 0; i < NEARBY.size(); i++) {
             renderBody(NEARBY.get(i), i);
         }
 
+        mvStack.popMatrix();
         mvStack.popMatrix();
         RenderSystem.applyModelViewMatrix();
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -105,7 +121,11 @@ public final class UranusSky {
         RenderSystem.defaultBlendFunc();
     }
 
-    private static void renderStars(int seed) {
+    private static void renderStars(int seed, float alpha) {
+        if (alpha <= 0.02f) {
+            // 白天大气散射会把星光冲淡到不可见，直接跳过绘制以省性能。
+            return;
+        }
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -127,7 +147,7 @@ public final class UranusSky {
             float size = 0.05f + random.nextFloat() * 0.055f;
             Vector3f right = new Vector3f(1.0f, 0.0f, 0.0f).rotate(rotation).mul(size);
             Vector3f up = new Vector3f(0.0f, 1.0f, 0.0f).rotate(rotation).mul(size);
-            float brightness = 0.15f + random.nextFloat() * 0.55f;
+            float brightness = (0.15f + random.nextFloat() * 0.55f) * alpha;
 
             buffer.addVertex(pos.x - right.x - up.x, pos.y - right.y - up.y, pos.z - right.z - up.z)
                     .setColor(brightness, brightness, brightness, 1.0f);
@@ -224,12 +244,23 @@ public final class UranusSky {
 
         @Override
         public @NotNull Vec3 getBrightnessDependentFogColor(@NotNull Vec3 fogColor, float brightness) {
-            return fogColor;
+            // 白天为甲烷大气特有的青白色雾，夜间变为深青黑色。
+            float dayR = 0.72f, dayG = 0.88f, dayB = 0.92f;
+            float nightR = 0.05f, nightG = 0.07f, nightB = 0.09f;
+
+            float t = Mth.clamp(brightness, 0.0f, 1.0f);
+            t = t * t * (3.0f - 2.0f * t);
+
+            return new Vec3(
+                    nightR + (dayR - nightR) * t,
+                    nightG + (dayG - nightG) * t,
+                    nightB + (dayB - nightB) * t);
         }
 
         @Override
         public boolean isFoggyAt(int x, int z) {
-            return false;
+            // 天王星拥有浓密的氢/氦/甲烷大气。
+            return true;
         }
     }
 

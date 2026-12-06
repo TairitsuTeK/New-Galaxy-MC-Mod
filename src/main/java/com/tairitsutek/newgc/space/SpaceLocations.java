@@ -19,8 +19,10 @@ public final class SpaceLocations {
     public record Star(double x, double z, ResourceLocation icon) {
     }
 
+    /** 太空中的太阳直接使用原版 sun.png，避免自定义太阳贴图。 */
     public static final Star SUN = new Star(
-            0.0D, 0.0D, icon("sun_icon.png"));
+            0.0D, 0.0D, ResourceLocation.fromNamespaceAndPath(
+                    "minecraft", "textures/environment/sun.png"));
     public static final Star ALPHA_CENTAURI = new Star(
             4096.0D, 0.0D, icon("alpha_centauri_a_star.png"));
     public static final Star PROXIMA_CENTAURI = new Star(

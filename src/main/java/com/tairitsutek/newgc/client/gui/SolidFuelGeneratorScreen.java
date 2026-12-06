@@ -27,7 +27,7 @@ public class SolidFuelGeneratorScreen extends StyledContainerScreen<SolidFuelGen
                 new StatusArea(x + 8, y + 18, 18, 50,
                         () -> energyTooltip(menu.getEnergyStored(), menu.getMaxEnergyStored()),
                         null),
-                new StatusArea(x + 60, y + 58, 56, 9,
+                new StatusArea(x + 74, y + 52, 28, 20,
                         () -> List.of(
                                 Component.translatable("gui.newgc.machine.burn")
                                         .withStyle(ChatFormatting.GOLD),
@@ -50,21 +50,12 @@ public class SolidFuelGeneratorScreen extends StyledContainerScreen<SolidFuelGen
     protected void renderBg(@NotNull GuiGraphics g, float partialTick, int mouseX, int mouseY) {
         int x = (width - imageWidth) / 2;
         int y = (height - imageHeight) / 2;
-        UiTheme.screen(g, x, y, imageWidth, imageHeight);
-        UiTheme.slot(g, x + 80, y + 35);
-        UiTheme.verticalBar(g, x + 10, y + 20, 14, 46,
-                menu.getEnergyStored(), menu.getMaxEnergyStored(),
-                0xFF1C5A78, 0xFF82E6FF);
-        UiTheme.progressBar(g, x + 62, y + 60, 52, 5,
-                menu.getBurnTime(), menu.getMaxBurnTime(),
-                0xFF6B3A22, 0xFFF0B45A);
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 9; col++) {
-                UiTheme.slot(g, x + 8 + col * 18, y + 84 + row * 18);
-            }
-        }
-        for (int col = 0; col < 9; col++) {
-            UiTheme.slot(g, x + 8 + col * 18, y + 142);
-        }
+        GcGui.panel(g, x, y, imageWidth, imageHeight);
+        GcGui.slot(g, x + 80, y + 35);
+        GcGui.capacitor(g, x + 10, y + 20, 14, 46,
+                menu.getEnergyStored(), menu.getMaxEnergyStored(), false);
+        GcGui.arrow(g, x + 76, y + 54,
+                menu.getBurnTime(), menu.getMaxBurnTime());
+        GcGui.inventory(g, x, y);
     }
 }

@@ -15,7 +15,7 @@ import org.jetbrains.annotations.NotNull;
 /**
  * C2S：玩家在火箭内按下空格，请求点火升空。
  * <p>
- * 服务端会重新校验玩家是否真的坐在火箭里、火箭是否停在完整的 2x2 发射平台上。
+ * 服务端会重新校验玩家是否真的坐在火箭里、火箭是否停在完整的 3x3 发射平台上。
  */
 public record RocketLaunchPacket() implements CustomPacketPayload {
 

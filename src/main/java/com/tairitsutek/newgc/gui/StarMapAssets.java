@@ -41,6 +41,7 @@ public final class StarMapAssets {
             tex("europa_icon.png"),
             tex("ganymede_icon.png"),
             tex("callisto_icon.png"),
+            tex("enceladus_icon.png"),
             tex("titan_icon.png"),
             tex("titania_icon.png"),
             tex("oberon_icon.png"),

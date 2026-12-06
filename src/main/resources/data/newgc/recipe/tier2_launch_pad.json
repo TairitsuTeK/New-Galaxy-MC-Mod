@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SBS",
+    "BPB",
+    "SBS"
+  ],
+  "key": {
+    "S": {
+      "item": "newgc:steel_plate"
+    },
+    "B": {
+      "item": "newgc:bronze_plate"
+    },
+    "P": {
+      "item": "newgc:launch_pad"
+    }
+  },
+  "result": {
+    "id": "newgc:tier2_launch_pad",
+    "count": 9
+  }
+}

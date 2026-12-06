@@ -21,8 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * TBMK 工作台配方：14 个固定槽位依次对应鼻锥、8 块重型合金板、
- * 引擎和 4 个助推器。
+ * TBMK 工作台配方：前 10 个槽位依次对应鼻锥、8 块重型合金板、引擎，
+ * 后 4 个助推器槽位可留空（一阶火箭不使用助推器）。
  */
 public class RocketAssemblyRecipe implements Recipe<CraftingInput> {
 
@@ -30,11 +30,16 @@ public class RocketAssemblyRecipe implements Recipe<CraftingInput> {
     private final ItemStack result;
 
     public RocketAssemblyRecipe(List<Ingredient> ingredients, ItemStack result) {
-        if (ingredients == null || ingredients.size() != RocketAssemblerLayout.INPUT_SLOTS) {
-            throw new IllegalArgumentException("TBMK recipe must have exactly "
+        if (ingredients == null || ingredients.size() > RocketAssemblerLayout.INPUT_SLOTS) {
+            throw new IllegalArgumentException("TBMK recipe must not exceed "
                     + RocketAssemblerLayout.INPUT_SLOTS + " ingredients");
         }
-        this.ingredients = List.copyOf(ingredients);
+        // 一阶配方没有助推器：缺少的尾部槽位用 EMPTY 补齐，GUI 中保持为空。
+        List<Ingredient> padded = new ArrayList<>(ingredients);
+        while (padded.size() < RocketAssemblerLayout.INPUT_SLOTS) {
+            padded.add(Ingredient.EMPTY);
+        }
+        this.ingredients = List.copyOf(padded);
         this.result = result.copy();
     }
 
@@ -52,7 +57,12 @@ public class RocketAssemblyRecipe implements Recipe<CraftingInput> {
             return false;
         }
         for (int i = 0; i < ingredients.size(); i++) {
-            if (!ingredients.get(i).test(input.getItem(i))) {
+            Ingredient ingredient = ingredients.get(i);
+            if (ingredient.isEmpty()) {
+                if (!input.getItem(i).isEmpty()) {
+                    return false;
+                }
+            } else if (!ingredient.test(input.getItem(i))) {
                 return false;
             }
         }
@@ -88,6 +98,17 @@ public class RocketAssemblyRecipe implements Recipe<CraftingInput> {
         return list;
     }
 
+    /**
+     * 序列化时去掉尾部空槽位，避免把 EMPTY Ingredient 写进配方 JSON/网络包。
+     */
+    private List<Ingredient> serializedIngredients() {
+        int count = ingredients.size();
+        while (count > 0 && ingredients.get(count - 1).isEmpty()) {
+            count--;
+        }
+        return ingredients.subList(0, count);
+    }
+
     @Override
     public @NotNull RecipeSerializer<?> getSerializer() {
         return ModRecipes.ROCKET_ASSEMBLY_SERIALIZER.get();
@@ -102,7 +123,7 @@ public class RocketAssemblyRecipe implements Recipe<CraftingInput> {
             instance.group(
                     Codec.list(Ingredient.CODEC_NONEMPTY)
                             .fieldOf("ingredients")
-                            .forGetter(recipe -> recipe.ingredients),
+                            .forGetter(RocketAssemblyRecipe::serializedIngredients),
                     ItemStack.CODEC.fieldOf("result").forGetter(RocketAssemblyRecipe::getResult)
             ).apply(instance, RocketAssemblyRecipe::new)
     );
@@ -122,8 +143,9 @@ public class RocketAssemblyRecipe implements Recipe<CraftingInput> {
 
                 @Override
                 public void encode(RegistryFriendlyByteBuf buf, RocketAssemblyRecipe recipe) {
-                    buf.writeVarInt(recipe.ingredients.size());
-                    for (Ingredient ingredient : recipe.ingredients) {
+                    List<Ingredient> serialized = recipe.serializedIngredients();
+                    buf.writeVarInt(serialized.size());
+                    for (Ingredient ingredient : serialized) {
                         Ingredient.CONTENTS_STREAM_CODEC.encode(buf, ingredient);
                     }
                     ItemStack.STREAM_CODEC.encode(buf, recipe.result);

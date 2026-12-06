@@ -2,6 +2,7 @@ package com.tairitsutek.newgc.Moons.io.client;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
+import com.tairitsutek.newgc.client.HighAltitudeSky;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -23,12 +24,22 @@ public class IoVolcanoHandler {
     private static final int BURST_PARTICLES = 80;
     private static final int STEADY_PARTICLES = 25;
 
+    /** 预构造方块粒子参数，避免喷发时每颗粒子都新建对象。 */
+    private static final BlockParticleOption YELLOW_DUST =
+            new BlockParticleOption(ParticleTypes.FALLING_DUST,
+                    Blocks.YELLOW_CONCRETE.defaultBlockState());
+    private static final BlockParticleOption BLACK_DUST =
+            new BlockParticleOption(ParticleTypes.FALLING_DUST,
+                    Blocks.BLACK_CONCRETE.defaultBlockState());
+
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null || mc.player == null) return;
         if (!level.dimension().equals(ModDimensions.IO_LEVEL_KEY)) return;
+        // 脚下本星球贴图出现后，不再继续生成星球环境粒子。
+        if (HighAltitudeSky.shouldStopPlanetAmbientParticles()) return;
         if (!IoVolcanoClientCache.isErupting()) return;
 
         BlockPos pos = IoVolcanoClientCache.getVolcanoPos();
@@ -86,10 +97,10 @@ public class IoVolcanoHandler {
                     level.addParticle(ParticleTypes.FLAME, px, py, pz, vx, vy, vz);
                 } else if (roll < 0.7f) {
                     // 硫磺粉尘方块
-                    level.addParticle(new BlockParticleOption(ParticleTypes.FALLING_DUST, Blocks.YELLOW_CONCRETE.defaultBlockState()), px, py, pz, vx, vy * 0.8, vz);
+                    level.addParticle(YELLOW_DUST, px, py, pz, vx, vy * 0.8, vz);
                 } else {
                     // 黑曜石碎屑
-                    level.addParticle(new BlockParticleOption(ParticleTypes.FALLING_DUST, Blocks.BLACK_CONCRETE.defaultBlockState()), px, py, pz, vx, vy * 0.8, vz);
+                    level.addParticle(BLACK_DUST, px, py, pz, vx, vy * 0.8, vz);
                 }
             } else if (heightFactor < 0.75) {
                 level.addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, px, py, pz, vx * 1.2, vy * 0.8, vz * 1.2);

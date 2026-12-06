@@ -2,6 +2,7 @@ package com.tairitsutek.newgc.Planets.mars.client;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
+import com.tairitsutek.newgc.client.HighAltitudeSky;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -35,9 +36,9 @@ public class MarsDustStormGustParticles {
     private static final int HEIGHT_MIN = -2;
     private static final int HEIGHT_MAX = 20;
 
-    // 粒子数
+    // 粒子数（上限下调，配合缓存粒子参数减少掉帧）
     private static final int BASE_COUNT = 30;
-    private static final int MAX_COUNT = 260;
+    private static final int MAX_COUNT = 180;
     private static final int MIN_COUNT = 10;
 
     // 横向速度（比木星稍慢一点，火星沙尘暴更"闷"）
@@ -55,6 +56,17 @@ public class MarsDustStormGustParticles {
     // 生成间隔
     private static final int TICK_INTERVAL = 1;
 
+    /** 预构造火星沙尘配色，避免每颗粒子都新建 BlockParticleOption。 */
+    private static final BlockParticleOption ORANGE_DUST =
+            new BlockParticleOption(ParticleTypes.FALLING_DUST,
+                    Blocks.ORANGE_CONCRETE.defaultBlockState());
+    private static final BlockParticleOption YELLOW_DUST =
+            new BlockParticleOption(ParticleTypes.FALLING_DUST,
+                    Blocks.YELLOW_CONCRETE.defaultBlockState());
+    private static final BlockParticleOption BROWN_DUST =
+            new BlockParticleOption(ParticleTypes.FALLING_DUST,
+                    Blocks.BROWN_CONCRETE.defaultBlockState());
+
     // 阵风脉冲状态
     private static long globalTick = 0;
     private static double gustPhase = 0.0;
@@ -65,6 +77,8 @@ public class MarsDustStormGustParticles {
         if (!player.level().isClientSide()) return;
         if (!player.level().dimension().equals(ModDimensions.MARS_LEVEL_KEY)) return;
         if (!(player.level() instanceof ClientLevel level)) return;
+        // 脚下本星球贴图出现后，不再继续生成星球环境粒子。
+        if (HighAltitudeSky.shouldStopPlanetAmbientParticles()) return;
 
         globalTick++;
 
@@ -143,20 +157,11 @@ public class MarsDustStormGustParticles {
             // 火星沙尘暴配色：橙 / 黄 / 棕 三种混合
             float roll = RNG.nextFloat();
             if (roll < 0.45f) {
-                level.addParticle(
-                        new BlockParticleOption(ParticleTypes.FALLING_DUST,
-                                Blocks.ORANGE_CONCRETE.defaultBlockState()),
-                        px, py, pz, vx, vy, vz);
+                level.addParticle(ORANGE_DUST, px, py, pz, vx, vy, vz);
             } else if (roll < 0.75f) {
-                level.addParticle(
-                        new BlockParticleOption(ParticleTypes.FALLING_DUST,
-                                Blocks.YELLOW_CONCRETE.defaultBlockState()),
-                        px, py, pz, vx, vy, vz);
+                level.addParticle(YELLOW_DUST, px, py, pz, vx, vy, vz);
             } else {
-                level.addParticle(
-                        new BlockParticleOption(ParticleTypes.FALLING_DUST,
-                                Blocks.BROWN_CONCRETE.defaultBlockState()),
-                        px, py, pz, vx, vy, vz);
+                level.addParticle(BROWN_DUST, px, py, pz, vx, vy, vz);
             }
 
             // 高强度时加 ASH

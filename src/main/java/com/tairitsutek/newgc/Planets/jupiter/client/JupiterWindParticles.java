@@ -2,6 +2,8 @@ package com.tairitsutek.newgc.Planets.jupiter.client;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
+import com.tairitsutek.newgc.Planets.jupiter.server.JupiterStormManager;
+import com.tairitsutek.newgc.client.HighAltitudeSky;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -27,20 +29,32 @@ public class JupiterWindParticles {
     // ===== 激活阈值：强度低于此不生成任何粒子 =====
     private static final float THRESHOLD = 0.25f;
 
-    // ===== 粒子数：从阈值到 2.5 线性放大 =====
+    // ===== 粒子数：从阈值到 2.5 线性放大（降低上限以减少掉帧）=====
     private static final int MIN_COUNT = 8;      // 刚激活时
-    private static final int MAX_COUNT = 80;     // 硬上限（原 150，砍半）
+    private static final int MAX_COUNT = 60;     // 硬上限（原 150 → 80 → 60）
 
     // ===== 风速：随强度线性 =====
     private static final double BASE_SPEED = 1.2;
     private static final double MAX_SPEED = 6.0;
 
-    private static final float WIND_ANGLE = (float) Math.toRadians(35.0f);
     private static final double WIND_JITTER = 0.10;
     private static final double VERTICAL_DRIFT = 0.04;
 
-    // ===== 生成间隔（刻）：每 2 刻生成一次，降低 CPU =====
-    private static final int TICK_INTERVAL = 2;
+    // ===== 生成间隔（刻）：每 3 刻生成一次，降低 CPU =====
+    private static final int TICK_INTERVAL = 3;
+
+    /**
+     * 预构造的方块粒子参数。
+     * <p>
+     * 原写法在每次循环里 {@code new BlockParticleOption(...)}，一次爆发会分配
+     * 几十个对象；缓存成常量后只剩粒子本身的分配，能明显减少 GC 抖动。
+     */
+    private static final BlockParticleOption ORANGE_DUST =
+            new BlockParticleOption(ParticleTypes.FALLING_DUST,
+                    Blocks.ORANGE_CONCRETE.defaultBlockState());
+    private static final BlockParticleOption BLACK_DUST =
+            new BlockParticleOption(ParticleTypes.FALLING_DUST,
+                    Blocks.BLACK_CONCRETE.defaultBlockState());
 
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
@@ -48,6 +62,8 @@ public class JupiterWindParticles {
         if (!player.level().isClientSide()) return;
         if (!player.level().dimension().equals(ModDimensions.JUPITER_LEVEL_KEY)) return;
         if (!(player.level() instanceof ClientLevel level)) return;
+        // 脚下本星球贴图出现后，不再继续生成星球环境粒子。
+        if (HighAltitudeSky.shouldStopPlanetAmbientParticles()) return;
 
         // 每 2 刻生成一次（tickCount 累加）
         if (player.tickCount % TICK_INTERVAL != 0) return;
@@ -75,8 +91,8 @@ public class JupiterWindParticles {
         // ===== 风速：线性 =====
         double windSpeed = BASE_SPEED + (MAX_SPEED - BASE_SPEED) * t;
 
-        double dirX = Math.cos(WIND_ANGLE);
-        double dirZ = Math.sin(WIND_ANGLE);
+        double dirX = JupiterStormManager.windX();
+        double dirZ = JupiterStormManager.windZ();
         double perpX = -dirZ;
         double perpZ = dirX;
 
@@ -103,15 +119,9 @@ public class JupiterWindParticles {
             // ===== 主粒子：简洁配比，减少类型切换 =====
             float roll = RNG.nextFloat();
             if (roll < 0.5f) {
-                level.addParticle(
-                        new BlockParticleOption(ParticleTypes.FALLING_DUST,
-                                Blocks.ORANGE_CONCRETE.defaultBlockState()),
-                        px, py, pz, vx, vy, vz);
+                level.addParticle(ORANGE_DUST, px, py, pz, vx, vy, vz);
             } else if (roll < 0.8f) {
-                level.addParticle(
-                        new BlockParticleOption(ParticleTypes.FALLING_DUST,
-                                Blocks.BLACK_CONCRETE.defaultBlockState()),
-                        px, py, pz, vx, vy, vz);
+                level.addParticle(BLACK_DUST, px, py, pz, vx, vy, vz);
             } else {
                 // 少量 LARGE_SMOKE，增加"雾"感但不占太多
                 level.addParticle(

@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
+import com.tairitsutek.newgc.client.render.VanillaSky;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.GameRenderer;
@@ -70,11 +71,25 @@ public final class NeptuneSky {
 
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         float timeOfDay = mc.level.getTimeOfDay(partialTick);
+        // 原版天空亮度：海王星大气中的甲烷让天顶呈现深蓝色，夜间保留 12% 底色。
+        float skyBrightness = VanillaSky.brightness(mc.level, partialTick);
+        float daylight = skyBrightness * skyBrightness * (3.0F - 2.0F * skyBrightness);
+        float skyLight = 0.12F + 0.88F * daylight;
 
         Matrix4fStack mvStack = RenderSystem.getModelViewStack();
         mvStack.pushMatrix();
         mvStack.mul(event.getModelViewMatrix());
         mvStack.rotateY((float) Math.toRadians(-90.0f));
+        RenderSystem.applyModelViewMatrix();
+
+        // 与原版一致：相机上方的天空圆盘 + FOG_SKY 逐片元雾，
+        // 天顶是深海蓝的甲烷霾，靠近地平线平滑过渡到更亮的蓝色雾。
+        VanillaSky.render(
+                0.16F * skyLight,
+                0.34F * skyLight,
+                0.72F * skyLight);
+
+        mvStack.pushMatrix();
         mvStack.rotateX((float) Math.toRadians(timeOfDay * 360.0f));
         RenderSystem.applyModelViewMatrix();
 
@@ -88,13 +103,14 @@ public final class NeptuneSky {
                 GlStateManager.DestFactor.ZERO
         );
 
-        renderStars("neptune".hashCode());
+        renderStars("neptune".hashCode(), 1.0F - daylight);
         renderSun();
 
         for (int i = 0; i < NEARBY.size(); i++) {
             renderBody(NEARBY.get(i), i);
         }
 
+        mvStack.popMatrix();
         mvStack.popMatrix();
         RenderSystem.applyModelViewMatrix();
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -104,7 +120,11 @@ public final class NeptuneSky {
         RenderSystem.defaultBlendFunc();
     }
 
-    private static void renderStars(int seed) {
+    private static void renderStars(int seed, float alpha) {
+        if (alpha <= 0.02f) {
+            // 白天大气散射会把星光冲淡到不可见，直接跳过绘制以省性能。
+            return;
+        }
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -126,7 +146,7 @@ public final class NeptuneSky {
             float size = 0.05f + random.nextFloat() * 0.055f;
             Vector3f right = new Vector3f(1.0f, 0.0f, 0.0f).rotate(rotation).mul(size);
             Vector3f up = new Vector3f(0.0f, 1.0f, 0.0f).rotate(rotation).mul(size);
-            float brightness = 0.15f + random.nextFloat() * 0.55f;
+            float brightness = (0.15f + random.nextFloat() * 0.55f) * alpha;
 
             buffer.addVertex(pos.x - right.x - up.x, pos.y - right.y - up.y, pos.z - right.z - up.z)
                     .setColor(brightness, brightness, brightness, 1.0f);
@@ -223,12 +243,23 @@ public final class NeptuneSky {
 
         @Override
         public @NotNull Vec3 getBrightnessDependentFogColor(@NotNull Vec3 fogColor, float brightness) {
-            return fogColor;
+            // 白天为深海蓝色雾，夜间变为更暗的墨蓝色。
+            float dayR = 0.26f, dayG = 0.46f, dayB = 0.84f;
+            float nightR = 0.03f, nightG = 0.05f, nightB = 0.12f;
+
+            float t = Mth.clamp(brightness, 0.0f, 1.0f);
+            t = t * t * (3.0f - 2.0f * t);
+
+            return new Vec3(
+                    nightR + (dayR - nightR) * t,
+                    nightG + (dayG - nightG) * t,
+                    nightB + (dayB - nightB) * t);
         }
 
         @Override
         public boolean isFoggyAt(int x, int z) {
-            return false;
+            // 海王星拥有太阳系最猛烈的风，以及浓密的氢/氦/甲烷大气。
+            return true;
         }
     }
 

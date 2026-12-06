@@ -2,7 +2,7 @@ package com.tairitsutek.newgc.client.jei;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.block.MachinesBlock;
-import com.tairitsutek.newgc.client.gui.UiTheme;
+import com.tairitsutek.newgc.client.gui.GcGui;
 import com.tairitsutek.newgc.recipe.CompressorRecipe;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
@@ -43,7 +43,7 @@ public class CompressorRecipeCategory implements IRecipeCategory<CompressorRecip
 
     @Override
     public int getWidth() {
-        return 150;
+        return 176;
     }
 
     @Override
@@ -64,17 +64,19 @@ public class CompressorRecipeCategory implements IRecipeCategory<CompressorRecip
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, CompressorRecipe recipe, @NotNull IFocusGroup focuses) {
-        builder.addInputSlot(16, 32).addIngredients(recipe.getIngredient());
-        builder.addOutputSlot(118, 32).addItemStack(recipe.getResult());
+        builder.addInputSlot(56, 34).addIngredients(recipe.getIngredient());
+        builder.addOutputSlot(116, 34).addItemStack(recipe.getResult());
     }
 
     @Override
     public void draw(CompressorRecipe recipe, @NotNull IRecipeSlotsView recipeSlotsView,
                      GuiGraphics guiGraphics, double mouseX, double mouseY) {
-        UiTheme.screen(guiGraphics, 0, 0, getWidth(), getHeight());
-        UiTheme.slot(guiGraphics, 16, 32);
-        UiTheme.slot(guiGraphics, 118, 32);
-        UiTheme.progressBar(guiGraphics, 48, 37, 54, 8,
-                1, 1, 0xFF6B3A22, 0xFFF0B45A);
+        GcGui.panel(guiGraphics, 0, 0, getWidth(), getHeight());
+        GcGui.slot(guiGraphics, 56, 34);
+        GcGui.slot(guiGraphics, 116, 34);
+        GcGui.capacitor(guiGraphics, 10, 20, 14, 46,
+                JeiMachineAnimation.energy(1000), 1000, false);
+        GcGui.arrow(guiGraphics, 82, 34,
+                JeiMachineAnimation.progress(1000), 1000);
     }
 }

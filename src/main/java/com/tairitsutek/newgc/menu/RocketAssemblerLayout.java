@@ -4,7 +4,7 @@ package com.tairitsutek.newgc.menu;
  * TBMK 工作台的槽位布局。
  * <p>
  * 槽位按火箭外形排列：顶部鼻锥、中间 2x4 重型合金板、底部引擎，
- * 左右各两枚助推器，最终在右侧输出火箭。
+ * 左右各两枚助推器；助推器最下面一排与引擎保持同一高度。
  */
 public final class RocketAssemblerLayout {
 
@@ -27,17 +27,17 @@ public final class RocketAssemblerLayout {
 
     public static int slotX(int index) {
         if (index == NOSE_SLOT || index == ENGINE_SLOT) {
-            return 79;
+            return 64;
         }
         if (isPlateSlot(index)) {
             int plate = index - PLATE_SLOT_START;
-            return 70 + (plate % PLATE_COLUMNS) * 18;
+            return 55 + (plate % PLATE_COLUMNS) * 18;
         }
         if (isBoosterSlot(index)) {
-            return index < BOOSTER_SLOT_START + 2 ? 48 : 110;
+            return index < BOOSTER_SLOT_START + 2 ? 33 : 95;
         }
         if (index == OUTPUT_SLOT) {
-            return 166;
+            return 151;
         }
         return 0;
     }
@@ -54,7 +54,8 @@ public final class RocketAssemblerLayout {
             return 112;
         }
         if (isBoosterSlot(index)) {
-            return index % 2 == 0 ? 58 : 76;
+            // 两排助推器一起靠近引擎：下排 y112 与引擎齐平，上排紧挨其上。
+            return index % 2 == 0 ? 94 : 112;
         }
         if (index == OUTPUT_SLOT) {
             return 58;

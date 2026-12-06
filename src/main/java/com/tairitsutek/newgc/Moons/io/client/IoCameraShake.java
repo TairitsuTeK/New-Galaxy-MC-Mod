@@ -16,17 +16,17 @@ public class IoCameraShake {
 
     private static final RandomSource RNG = RandomSource.create();
 
-    // ===== 地震参数 =====
+    // ===== 地震参数（整体下调，避免晃到看不清屏幕）=====
     private static final float QUAKE_SMOOTH = 0.1f;
-    private static final float QUAKE_SHAKE_AMPLITUDE = 3.5f;
+    private static final float QUAKE_SHAKE_AMPLITUDE = 1.9f;
     private static final float QUAKE_SHAKE_FREQUENCY = 0.35f;
-    private static final float QUAKE_ROLL_AMPLITUDE = 1.5f;
+    private static final float QUAKE_ROLL_AMPLITUDE = 0.85f;
 
     private static float quakeSmoothedStrength = 0.0f;
 
     // ===== 火山参数 =====
     private static final float VOLCANO_SMOOTH = 0.08f;
-    private static final float VOLCANO_MAX_AMPLITUDE = 2.5f;
+    private static final float VOLCANO_MAX_AMPLITUDE = 1.35f;
     private static final double VOLCANO_MAX_DISTANCE = 72.0;
 
     private static float volcanoSmoothedAmplitude = 0f;
@@ -61,8 +61,8 @@ public class IoCameraShake {
         if (quakeSmoothedStrength >= 0.05f) {
             float waveRoll = (float) Math.sin(shakeTime * QUAKE_SHAKE_FREQUENCY * 0.8f) * quakeSmoothedStrength * QUAKE_ROLL_AMPLITUDE;
             float wavePitch = (float) Math.cos(shakeTime * QUAKE_SHAKE_FREQUENCY * 1.7f) * quakeSmoothedStrength * QUAKE_SHAKE_AMPLITUDE;
-            float jitterPitch = (RNG.nextFloat() - 0.5f) * quakeSmoothedStrength * 1.5f;
-            float jitterRoll = (RNG.nextFloat() - 0.5f) * quakeSmoothedStrength * 1.5f;
+            float jitterPitch = (RNG.nextFloat() - 0.5f) * quakeSmoothedStrength * 0.9f;
+            float jitterRoll = (RNG.nextFloat() - 0.5f) * quakeSmoothedStrength * 0.9f;
 
             finalPitchAdd += wavePitch + jitterPitch;
             finalRollAdd += waveRoll + jitterRoll;

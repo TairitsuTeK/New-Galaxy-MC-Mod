@@ -43,21 +43,12 @@ public class OxygenExtractorScreen extends StyledContainerScreen<OxygenExtractor
     protected void renderBg(@NotNull GuiGraphics g, float partialTick, int mouseX, int mouseY) {
         int x = (width - imageWidth) / 2;
         int y = (height - imageHeight) / 2;
-        UiTheme.screen(g, x, y, imageWidth, imageHeight);
-        UiTheme.slot(g, x + 80, y + 35);
-        UiTheme.verticalBar(g, x + 10, y + 20, 14, 46,
-                menu.getEnergyStored(), menu.getMaxEnergyStored(),
-                0xFF1C5A78, 0xFF82E6FF);
-        UiTheme.verticalBar(g, x + 150, y + 20, 14, 46,
-                menu.getOxygenBuffer(), menu.getOxygenBufferMax(),
-                0xFF1D626A, 0xFF9BF4E4);
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 9; col++) {
-                UiTheme.slot(g, x + 8 + col * 18, y + 84 + row * 18);
-            }
-        }
-        for (int col = 0; col < 9; col++) {
-            UiTheme.slot(g, x + 8 + col * 18, y + 142);
-        }
+        GcGui.panel(g, x, y, imageWidth, imageHeight);
+        GcGui.slot(g, x + 80, y + 35);
+        GcGui.capacitor(g, x + 10, y + 20, 14, 46,
+                menu.getEnergyStored(), menu.getMaxEnergyStored(), false);
+        GcGui.capacitor(g, x + 150, y + 20, 14, 46,
+                menu.getOxygenBuffer(), menu.getOxygenBufferMax(), true);
+        GcGui.inventory(g, x, y);
     }
 }

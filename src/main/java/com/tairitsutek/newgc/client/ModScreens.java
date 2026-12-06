@@ -2,6 +2,7 @@ package com.tairitsutek.newgc.client;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.client.gui.CompressorScreen;
+import com.tairitsutek.newgc.client.gui.GearScreen;
 import com.tairitsutek.newgc.client.gui.ElectricFurnaceScreen;
 import com.tairitsutek.newgc.client.gui.AlloySmelterScreen;
 import com.tairitsutek.newgc.client.gui.EnergyCellScreen;
@@ -28,5 +29,6 @@ public class ModScreens {
         event.register(ModMenus.ENERGY_CELL.get(), EnergyCellScreen::new);
         event.register(ModMenus.ROCKET_STORAGE.get(), RocketStorageScreen::new);
         event.register(ModMenus.ROCKET_ASSEMBLER.get(), RocketAssemblerScreen::new);
+        event.register(ModMenus.GEAR.get(), GearScreen::new);
     }
 }

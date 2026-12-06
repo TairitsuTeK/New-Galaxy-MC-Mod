@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
+import com.tairitsutek.newgc.client.render.SmoothSkyAtmosphere;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.GameRenderer;
@@ -71,11 +72,27 @@ public final class SaturnSky {
 
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         float timeOfDay = mc.level.getTimeOfDay(partialTick);
+        float spaceFade = spaceFade(mc);
+        float stormStrength = SaturnStormClientCache.getStormStrength();
+        if (Float.isNaN(stormStrength) || Float.isInfinite(stormStrength)) {
+            stormStrength = 0.0f;
+        }
+        float stormTint = Mth.clamp(stormStrength / 2.5f, 0.0f, 1.0f);
 
         Matrix4fStack mvStack = RenderSystem.getModelViewStack();
         mvStack.pushMatrix();
         mvStack.mul(event.getModelViewMatrix());
         mvStack.rotateY((float) Math.toRadians(-90.0f));
+        RenderSystem.applyModelViewMatrix();
+
+        // 土星浓密的淡金色大气：逐顶点插值，地平线到天顶连续过渡。
+        // 风暴越强，天空越暗、越偏棕。
+        SmoothSkyAtmosphere.render(100.0f, (1.0f - spaceFade) * 0.95f,
+                0.86f - 0.20f * stormTint, 0.78f - 0.18f * stormTint, 0.58f - 0.12f * stormTint,
+                0.22f - 0.08f * stormTint, 0.20f - 0.07f * stormTint, 0.18f - 0.05f * stormTint,
+                1.8f);
+
+        mvStack.pushMatrix();
         mvStack.rotateX((float) Math.toRadians(timeOfDay * 360.0f));
         RenderSystem.applyModelViewMatrix();
 
@@ -89,13 +106,14 @@ public final class SaturnSky {
                 GlStateManager.DestFactor.ZERO
         );
 
-        renderStars("saturn".hashCode());
+        renderStars(spaceFade);
         renderSun();
 
         for (int i = 0; i < NEARBY.size(); i++) {
             renderBody(NEARBY.get(i), i);
         }
 
+        mvStack.popMatrix();
         mvStack.popMatrix();
         RenderSystem.applyModelViewMatrix();
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -105,14 +123,16 @@ public final class SaturnSky {
         RenderSystem.defaultBlendFunc();
     }
 
-    private static void renderStars(int seed) {
+    private static void renderStars(float spaceFade) {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+
+        float brightnessScale = 0.15f + 0.85f * spaceFade;
 
         Tesselator tessellator = Tesselator.getInstance();
         BufferBuilder buffer = tessellator.begin(
                 VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        RandomSource random = RandomSource.create(seed ^ 0x51A7C0DEL);
+        RandomSource random = RandomSource.create("saturn".hashCode() ^ 0x51A7C0DEL);
 
         for (int i = 0; i < STAR_COUNT; i++) {
             float cosTheta = random.nextFloat() * 2.0f - 1.0f;
@@ -127,7 +147,7 @@ public final class SaturnSky {
             float size = 0.05f + random.nextFloat() * 0.055f;
             Vector3f right = new Vector3f(1.0f, 0.0f, 0.0f).rotate(rotation).mul(size);
             Vector3f up = new Vector3f(0.0f, 1.0f, 0.0f).rotate(rotation).mul(size);
-            float brightness = 0.15f + random.nextFloat() * 0.55f;
+            float brightness = (0.15f + random.nextFloat() * 0.55f) * brightnessScale;
 
             buffer.addVertex(pos.x - right.x - up.x, pos.y - right.y - up.y, pos.z - right.z - up.z)
                     .setColor(brightness, brightness, brightness, 1.0f);
@@ -139,6 +159,16 @@ public final class SaturnSky {
                     .setColor(brightness, brightness, brightness, 1.0f);
         }
         BufferUploader.drawWithShader(buffer.buildOrThrow());
+    }
+
+    /** 0 = 地表浓雾，1 = 已离开大气层。 */
+    private static float spaceFade(Minecraft mc) {
+        if (mc.player == null) {
+            return 0.0f;
+        }
+        float t = (float) Mth.clamp(
+                (mc.player.getY() - 160.0f) / 320.0f, 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
     }
 
     private static void renderSun() {
@@ -224,12 +254,22 @@ public final class SaturnSky {
 
         @Override
         public @NotNull Vec3 getBrightnessDependentFogColor(@NotNull Vec3 fogColor, float brightness) {
-            return fogColor;
+            float t = Mth.clamp(brightness, 0f, 1f);
+            t = t * t * (3f - 2f * t);
+
+            // 土星：淡金色大气，夜晚转为暗褐色。
+            float dayR = 0.82f, dayG = 0.74f, dayB = 0.55f;
+            float nightR = 0.08f, nightG = 0.07f, nightB = 0.06f;
+            return new Vec3(
+                    nightR + (dayR - nightR) * t,
+                    nightG + (dayG - nightG) * t,
+                    nightB + (dayB - nightB) * t
+            );
         }
 
         @Override
         public boolean isFoggyAt(int x, int z) {
-            return false;
+            return true;
         }
     }
 

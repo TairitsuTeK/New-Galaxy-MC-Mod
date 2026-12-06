@@ -2,6 +2,7 @@ package com.tairitsutek.newgc.menu;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
@@ -40,6 +41,9 @@ public class ModMenus {
     public static final DeferredHolder<MenuType<?>, MenuType<RocketStorageMenu>> ROCKET_STORAGE =
             MENUS.register("rocket_storage", () ->
                     IMenuTypeExtension.create(RocketStorageMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<GearMenu>> GEAR =
+            MENUS.register("gear", () -> new MenuType<>(GearMenu::new, FeatureFlags.VANILLA_SET));
 
     public static final DeferredHolder<MenuType<?>, MenuType<RocketAssemblerMenu>> ROCKET_ASSEMBLER =
             MENUS.register("rocket_assembler", () ->

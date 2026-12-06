@@ -2,7 +2,7 @@ package com.tairitsutek.newgc.client.jei;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.block.MachinesBlock;
-import com.tairitsutek.newgc.client.gui.UiTheme;
+import com.tairitsutek.newgc.client.gui.GcGui;
 import com.tairitsutek.newgc.menu.RocketAssemblerLayout;
 import com.tairitsutek.newgc.recipe.RocketAssemblyRecipe;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
@@ -70,9 +70,13 @@ public class RocketAssemblyRecipeCategory implements IRecipeCategory<RocketAssem
     public void setRecipe(IRecipeLayoutBuilder builder, RocketAssemblyRecipe recipe,
                           @NotNull IFocusGroup focuses) {
         for (int slot = 0; slot < RocketAssemblerLayout.INPUT_SLOTS; slot++) {
+            var ingredient = recipe.getIngredient(slot);
+            if (ingredient.isEmpty()) {
+                continue;
+            }
             builder.addInputSlot(RocketAssemblerLayout.slotX(slot),
                             RocketAssemblerLayout.slotY(slot))
-                    .addIngredients(recipe.getIngredient(slot));
+                    .addIngredients(ingredient);
         }
         builder.addOutputSlot(
                         RocketAssemblerLayout.slotX(RocketAssemblerLayout.OUTPUT_SLOT),
@@ -83,21 +87,21 @@ public class RocketAssemblyRecipeCategory implements IRecipeCategory<RocketAssem
     @Override
     public void draw(RocketAssemblyRecipe recipe, @NotNull IRecipeSlotsView recipeSlotsView,
                      GuiGraphics guiGraphics, double mouseX, double mouseY) {
-        UiTheme.screen(guiGraphics, 0, 0, getWidth(), getHeight());
+        GcGui.panel(guiGraphics, 0, 0, getWidth(), getHeight());
 
         // 与 TBMK 工作台一致的火箭轮廓，让 JEI 里也能直观看出部件位置。
-        guiGraphics.fill(66, 36, 110, 130, 0x142B647A);
-        guiGraphics.fill(44, 54, 66, 94, 0x0C2B647A);
-        guiGraphics.fill(110, 54, 132, 94, 0x0C2B647A);
-        guiGraphics.fill(77, 36, 99, 38, 0x305A9CB8);
-        guiGraphics.fill(69, 108, 107, 110, 0x305A9CB8);
+        guiGraphics.fill(51, 36, 95, 130, 0x208B8B8B);
+        guiGraphics.fill(29, 54, 51, 112, 0x148B8B8B);
+        guiGraphics.fill(95, 54, 117, 112, 0x148B8B8B);
+        guiGraphics.fill(62, 36, 84, 38, 0x408B8B8B);
+        guiGraphics.fill(54, 108, 92, 110, 0x408B8B8B);
 
         for (int slot = 0; slot < RocketAssemblerLayout.INPUT_SLOTS; slot++) {
-            UiTheme.slot(guiGraphics,
+            GcGui.slot(guiGraphics,
                     RocketAssemblerLayout.slotX(slot),
                     RocketAssemblerLayout.slotY(slot));
         }
-        UiTheme.slot(guiGraphics,
+        GcGui.slot(guiGraphics,
                 RocketAssemblerLayout.slotX(RocketAssemblerLayout.OUTPUT_SLOT),
                 RocketAssemblerLayout.slotY(RocketAssemblerLayout.OUTPUT_SLOT));
     }

@@ -8,16 +8,16 @@
   ],
   "key": {
     "I": {
-      "item": "newgc:iron_plate"
+      "item": "newgc:aluminum_ingot"
     },
     "P": {
       "item": "newgc:circuit_core_copper"
     },
     "C": {
-      "item": "newgc:copper_plate"
+      "item": "minecraft:copper_ingot"
     },
     "M": {
-      "item": "newgc:mechanical_casing"
+      "item": "minecraft:anvil"
     },
     "R": {
       "item": "minecraft:redstone"

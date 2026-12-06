@@ -1,7 +1,20 @@
 {
   "variants": {
-    "": {
-      "model": "newgc:block/rocket_assembler"
+    "facing=east": {
+      "model": "newgc:block/rocket_assembler",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "newgc:block/rocket_assembler",
+      "y": 0
+    },
+    "facing=south": {
+      "model": "newgc:block/rocket_assembler",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "newgc:block/rocket_assembler",
+      "y": 270
     }
   }
 }

@@ -3,13 +3,14 @@ package com.tairitsutek.newgc.network;
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
 import com.tairitsutek.newgc.item.ToolsItem;
+import com.tairitsutek.newgc.space.LandingSpotFinder;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -53,11 +54,14 @@ public class TeleportHandler {
             int x = Mth.floor(player.getX());
             int z = Mth.floor(player.getZ());
 
-            // getHeight() returns the minimum build height for an unloaded
-            // chunk, which would otherwise put the player underground.
-            targetLevel.getChunk(x >> 4, z >> 4);
-            int surface = targetLevel.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
-            BlockPos safePos = findSafeSpot(targetLevel, x, surface, z);
+            // 与火箭传送共用陆地落点规则：跳过水面、岩浆和酸雨，
+            // 首选位置是液体时向周围搜索最近的干燥陆地。
+            BlockPos safePos = LandingSpotFinder.findLanding(targetLevel, x, z, 2);
+            if (safePos == null) {
+                player.displayClientMessage(Component.translatable(
+                        "message.newgc.landing.no_land"), true);
+                return;
+            }
 
             player.changeDimension(new DimensionTransition(
                     targetLevel,
@@ -72,19 +76,5 @@ public class TeleportHandler {
 
     private static boolean isAllowedDimension(ResourceKey<Level> key) {
         return key.equals(Level.OVERWORLD) || ModDimensions.ALL_LEVEL_KEYS.contains(key);
-    }
-
-    private static BlockPos findSafeSpot(ServerLevel level, int x, int surface, int z) {
-        int minY = level.getMinBuildHeight() + 1;
-        int maxY = level.getMaxBuildHeight() - 3;
-        int start = Mth.clamp(surface, minY, maxY);
-
-        for (int y = start; y < start + 32 && y <= maxY; y++) {
-            BlockPos pos = new BlockPos(x, y, z);
-            if (level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above())) {
-                return pos;
-            }
-        }
-        return new BlockPos(x, start, z);
     }
 }

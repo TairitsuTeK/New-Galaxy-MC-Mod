@@ -17,7 +17,8 @@ public class MarsCameraShake {
     private static final RandomSource RNG = RandomSource.create();
 
     private static final double MAX_DISTANCE = 64.0;
-    private static final float MAX_AMPLITUDE = 1.6f;
+    /** 降低火山震动的振幅：1.6 → 0.95，避免和木星风暴一样剧烈。 */
+    private static final float MAX_AMPLITUDE = 0.95f;
     private static final float SMOOTH = 0.08f;
 
     private static float smoothedAmplitude = 0f;

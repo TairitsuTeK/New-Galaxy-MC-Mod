@@ -30,7 +30,7 @@ public class AlloySmelterScreen extends StyledContainerScreen<AlloySmelterMenu> 
                 new StatusArea(x + 8, y + 18, 18, 50,
                         () -> SolidFuelGeneratorScreen.energyTooltip(
                                 menu.getEnergyStored(), menu.getMaxEnergyStored()), null),
-                new StatusArea(x + 70, y + 35, 40, 14,
+                new StatusArea(x + 76, y + 32, 28, 20,
                         CompressorScreen::recipeTooltip,
                         openRecipes)
         );
@@ -40,23 +40,14 @@ public class AlloySmelterScreen extends StyledContainerScreen<AlloySmelterMenu> 
     protected void renderBg(@NotNull GuiGraphics g, float partialTick, int mouseX, int mouseY) {
         int x = (width - imageWidth) / 2;
         int y = (height - imageHeight) / 2;
-        UiTheme.screen(g, x, y, imageWidth, imageHeight);
-        UiTheme.slot(g, x + 47, y + 24);
-        UiTheme.slot(g, x + 47, y + 48);
-        UiTheme.slot(g, x + 116, y + 34);
-        UiTheme.verticalBar(g, x + 10, y + 20, 14, 46,
-                menu.getEnergyStored(), menu.getMaxEnergyStored(),
-                0xFF1C5A78, 0xFF82E6FF);
-        UiTheme.progressBar(g, x + 72, y + 37, 36, 10,
-                menu.getProgress(), menu.getMaxProgress(),
-                0xFF5B4B2A, 0xFFEBC27A);
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 9; col++) {
-                UiTheme.slot(g, x + 8 + col * 18, y + 84 + row * 18);
-            }
-        }
-        for (int col = 0; col < 9; col++) {
-            UiTheme.slot(g, x + 8 + col * 18, y + 142);
-        }
+        GcGui.panel(g, x, y, imageWidth, imageHeight);
+        GcGui.slot(g, x + 47, y + 24);
+        GcGui.slot(g, x + 47, y + 48);
+        GcGui.slot(g, x + 116, y + 34);
+        GcGui.capacitor(g, x + 10, y + 20, 14, 46,
+                menu.getEnergyStored(), menu.getMaxEnergyStored(), false);
+        GcGui.arrow(g, x + 78, y + 34,
+                menu.getProgress(), menu.getMaxProgress());
+        GcGui.inventory(g, x, y);
     }
 }

@@ -1,0 +1,10 @@
+{
+  "entity.rocket.ignite": {
+    "sounds": [
+      {
+        "name": "newgc:entity/rocket/ignite",
+        "stream": false
+      }
+    ]
+  }
+}

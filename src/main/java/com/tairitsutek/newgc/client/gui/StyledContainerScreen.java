@@ -14,9 +14,8 @@ import java.util.function.Supplier;
 /**
  * 所有机器界面的共同父类。
  * <p>
- * 原版 {@link AbstractContainerScreen} 使用深灰色绘制标题与“物品栏”，
- * 在深色玻璃面板上几乎不可读；这里统一改成浅色标题和弱化物品栏文字。
- * 子界面可以声明状态条区域，鼠标悬停时显示数值，点击进度条时打开 JEI 配方。
+ * 使用 Galacticraft 风格的浅灰立体面板与深色文字；子界面负责绘制槽位、
+ * 电容能量条和进度箭头。状态条仍支持悬停提示与 JEI 配方打开。
  */
 public abstract class StyledContainerScreen<T extends AbstractContainerMenu>
         extends AbstractContainerScreen<T> {
@@ -49,9 +48,9 @@ public abstract class StyledContainerScreen<T extends AbstractContainerMenu>
         String inventoryText = fit(this.playerInventoryTitle.getString(),
                 Math.max(0, this.imageWidth - this.inventoryLabelX - 4));
         g.drawString(this.font, titleText, this.titleLabelX, this.titleLabelY,
-                UiTheme.TEXT, false);
+                GcGui.TEXT, false);
         g.drawString(this.font, inventoryText,
-                this.inventoryLabelX, this.inventoryLabelY, UiTheme.MUTED, false);
+                this.inventoryLabelX, this.inventoryLabelY, GcGui.TEXT_MUTED, false);
     }
 
     private String fit(String text, int maxWidth) {

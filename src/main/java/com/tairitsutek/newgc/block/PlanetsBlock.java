@@ -2,6 +2,7 @@ package com.tairitsutek.newgc.block;
 
 import com.mojang.serialization.MapCodec;
 import com.tairitsutek.newgc.NewGalaxyMain;
+import com.tairitsutek.newgc.fluid.ModFluids;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
@@ -292,6 +293,26 @@ public final class PlanetsBlock {
                                 output.accept(item.get());
                             }
                         }
+
+                        // 机器、发射平台与火箭
+                        output.accept(MachinesBlock.MECHANICAL_CASING_ITEM.get());
+                        output.accept(MachinesBlock.SOLID_FUEL_GENERATOR_ITEM.get());
+                        output.accept(MachinesBlock.OXYGEN_EXTRACTOR_ITEM.get());
+                        output.accept(MachinesBlock.WIRE_ITEM.get());
+                        output.accept(MachinesBlock.COMPRESSOR_ITEM.get());
+                        output.accept(MachinesBlock.ELECTRIC_FURNACE_ITEM.get());
+                        output.accept(MachinesBlock.ALLOY_SMELTER_ITEM.get());
+                        output.accept(MachinesBlock.ENERGY_CELL_ITEM.get());
+                        output.accept(MachinesBlock.LAUNCH_PAD_ITEM.get());
+                        output.accept(MachinesBlock.TIER2_LAUNCH_PAD_ITEM.get());
+                        output.accept(MachinesBlock.ROCKET_ASSEMBLER_ITEM.get());
+                        output.accept(MachinesBlock.ROCKET_ITEM.get());
+                        output.accept(MachinesBlock.TIER2_ROCKET_ITEM.get());
+                        output.accept(MachinesBlock.TIER3_ROCKET_ITEM.get());
+                        output.accept(MachinesBlock.TIER4_ROCKET_ITEM.get());
+
+                        // 流体桶
+                        output.accept(ModFluids.ACID_RAIN_BUCKET.get());
                     })
                     .build());
     //endregion

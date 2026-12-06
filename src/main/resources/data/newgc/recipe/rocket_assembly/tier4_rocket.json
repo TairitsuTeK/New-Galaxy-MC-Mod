@@ -1,0 +1,23 @@
+{
+  "type": "newgc:rocket_assembly",
+  "ingredients": [
+    { "item": "newgc:tier3_rocket" },
+    { "item": "newgc:elite_heavy_alloy_plate" },
+    { "item": "newgc:elite_heavy_alloy_plate" },
+    { "item": "newgc:elite_heavy_alloy_plate" },
+    { "item": "newgc:elite_heavy_alloy_plate" },
+    { "item": "newgc:elite_heavy_alloy_plate" },
+    { "item": "newgc:elite_heavy_alloy_plate" },
+    { "item": "newgc:elite_heavy_alloy_plate" },
+    { "item": "newgc:elite_heavy_alloy_plate" },
+    { "item": "newgc:tier3_rocket_engine" },
+    { "item": "newgc:booster" },
+    { "item": "newgc:booster" },
+    { "item": "newgc:booster" },
+    { "item": "newgc:booster" }
+  ],
+  "result": {
+    "id": "newgc:tier4_rocket",
+    "count": 1
+  }
+}

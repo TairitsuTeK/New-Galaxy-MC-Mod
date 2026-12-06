@@ -70,7 +70,8 @@ public class ModBlockEntities {
             BLOCK_ENTITIES.register("launch_pad", () ->
                     BlockEntityType.Builder.of(
                             LaunchPadBlockEntity::new,
-                            MachinesBlock.LAUNCH_PAD.get()
+                            MachinesBlock.LAUNCH_PAD.get(),
+                            MachinesBlock.TIER2_LAUNCH_PAD.get()
                     ).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RocketAssemblerBlockEntity>> ROCKET_ASSEMBLER =

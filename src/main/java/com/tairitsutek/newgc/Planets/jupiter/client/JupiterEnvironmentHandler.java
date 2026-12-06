@@ -41,6 +41,11 @@ public class JupiterEnvironmentHandler {
     private static final int MESSAGE_INTERVAL = 20;
     private static final float SMOOTH_FACTOR = 0.01f;
 
+    /** 低于该强度不推玩家，避免平静期出现无法解释的位移。 */
+    private static final float WIND_PUSH_THRESHOLD = 0.9f;
+    /** 暴烈顶点的单 tick 水平推力（格/tick）。 */
+    private static final double WIND_PUSH_MAX = 0.045D;
+
     private static final Map<UUID, Float> SMOOTHED_STRENGTH = new ConcurrentHashMap<>();
 
     @SubscribeEvent
@@ -50,7 +55,6 @@ public class JupiterEnvironmentHandler {
             SMOOTHED_STRENGTH.remove(player.getUUID());
             return;
         }
-        if (player.isCreative() || player.isSpectator()) return;
 
         // 目标强度（不再强制下限 0.5）
         float targetStrength = JupiterStormManager.getStormStrength();
@@ -62,6 +66,14 @@ public class JupiterEnvironmentHandler {
         if (Float.isNaN(smoothedStrength)) smoothedStrength = 0f;
         smoothedStrength = Math.max(0f, Math.min(2.5f, smoothedStrength));
         SMOOTHED_STRENGTH.put(player.getUUID(), smoothedStrength);
+
+        // ===== 暴烈阶段的风力推动 =====
+        // 现实中木星风暴的风速可达 400~600 km/h。这里不做成“传送”，
+        // 而是每个 tick 给玩家一个很小的水平推力，方向和屏幕上横向刮过的
+        // 风粒子完全一致，形成“被风慢慢推着走”的感觉。
+        applyWindPush(player, smoothedStrength);
+
+        if (player.isCreative() || player.isSpectator()) return;
 
         // ===== 归一化：0 = 平静，1 = 暴烈顶点 =====
         float t = smoothedStrength / 2.5f;
@@ -106,6 +118,30 @@ public class JupiterEnvironmentHandler {
                 damageArmorPiece(player, EquipmentSlot.CHEST, armorAmount);
             }
         }
+    }
+
+    /**
+     * 木星风暴的横向风力推动。
+     * <p>
+     * 方向与客户端风粒子一致；强度低于阈值时完全不加力，
+     * 所以平静期玩家不会感到任何异常位移。推力只作用于水平方向，
+     * 并且跳过乘客（火箭/载具内不受风影响）。
+     */
+    private static void applyWindPush(ServerPlayer player, float strength) {
+        if (player.isSpectator() || player.isPassenger()) return;
+        if (strength <= WIND_PUSH_THRESHOLD) return;
+
+        float t = (strength - WIND_PUSH_THRESHOLD) / (2.5f - WIND_PUSH_THRESHOLD);
+        t = Math.max(0f, Math.min(1f, t));
+        // 二次曲线：只有接近暴烈阶段才明显推得动。
+        double push = WIND_PUSH_MAX * t * t;
+
+        player.push(
+                JupiterStormManager.windX() * push,
+                0.0D,
+                JupiterStormManager.windZ() * push);
+        // 通知客户端速度变化，否则服务端推力会被本地移动预测覆盖。
+        player.hurtMarked = true;
     }
 
     private static boolean hasFullProtectiveArmor(ServerPlayer player) {

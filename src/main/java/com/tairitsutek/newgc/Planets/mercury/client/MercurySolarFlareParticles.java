@@ -2,6 +2,7 @@ package com.tairitsutek.newgc.Planets.mercury.client;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
+import com.tairitsutek.newgc.client.HighAltitudeSky;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -42,6 +43,8 @@ public class MercurySolarFlareParticles {
         if (!player.level().isClientSide()) return;
         if (!player.level().dimension().equals(ModDimensions.MERCURY_LEVEL_KEY)) return;
         if (!(player.level() instanceof ClientLevel level)) return;
+        // 脚下本星球贴图出现后，不再继续生成星球环境粒子。
+        if (HighAltitudeSky.shouldStopPlanetAmbientParticles()) return;
 
         if (level.getGameTime() % TICK_INTERVAL != 0) return;
 

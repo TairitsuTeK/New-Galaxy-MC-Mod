@@ -41,6 +41,14 @@ public final class RocketLaunchService {
      * 玩家发起发射：有目标直接点火；无目标则暂存并提示输入 confirm。
      */
     public static LaunchResult request(ServerPlayer player, RocketEntity rocket) {
+        // 燃料系统尚未开放消耗逻辑，当前所有火箭均为创造专用。
+        if (!player.isCreative()) {
+            PENDING.remove(player.getUUID());
+            player.displayClientMessage(
+                    Component.translatable("message.newgc.rocket.creative_only"), true);
+            return LaunchResult.FAILED;
+        }
+
         if (!rocket.isReadyToLaunch()) {
             PENDING.remove(player.getUUID());
             return LaunchResult.FAILED;
@@ -113,6 +121,13 @@ public final class RocketLaunchService {
         if (player.distanceToSqr(rocket) > CONFIRM_DISTANCE_SQR) {
             player.displayClientMessage(
                     Component.translatable("message.newgc.rocket.confirm_too_far"), true);
+            return true;
+        }
+
+        if (!player.isCreative()) {
+            PENDING.remove(player.getUUID());
+            player.displayClientMessage(
+                    Component.translatable("message.newgc.rocket.creative_only"), true);
             return true;
         }
 

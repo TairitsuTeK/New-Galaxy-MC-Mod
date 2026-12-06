@@ -3,12 +3,15 @@ package com.tairitsutek.newgc.client;
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.entity.RocketEntity;
 import com.tairitsutek.newgc.gui.StarMapScreen;
+import com.tairitsutek.newgc.network.RocketControlPacket;
 import com.tairitsutek.newgc.network.RocketLaunchPacket;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.CalculateDetachedCameraDistanceEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -27,6 +30,75 @@ public class RocketClientHandler {
     private static boolean jumpWasDown;
     private static boolean cameraOverridden;
     private static CameraType cameraBeforeRide = CameraType.FIRST_PERSON;
+    /** 上一次发送给服务端的控制位掩码。 */
+    private static int lastControlMask;
+
+    /** 骑乘火箭时第三人称相机额外拉远的距离。 */
+    private static final float ROCKET_CAMERA_DISTANCE_BONUS = 3.0F;
+
+    /**
+     * 骑乘火箭时把第三人称相机稍微拉远，避免火箭模型占满屏幕。
+     * 只在第三人称视角触发；第一人称不受影响。
+     */
+    @SubscribeEvent
+    public static void onCalculateCameraDistance(CalculateDetachedCameraDistanceEvent event) {
+        if (event.getCamera().getEntity() instanceof Player player
+                && player.getVehicle() instanceof RocketEntity) {
+            event.setDistance(event.getDistance() + ROCKET_CAMERA_DISTANCE_BONUS);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientTickPre(ClientTickEvent.Pre event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) {
+            lastControlMask = 0;
+            return;
+        }
+        if (!(mc.player.getVehicle() instanceof RocketEntity)) {
+            lastControlMask = 0;
+            return;
+        }
+        if (mc.screen != null) {
+            // 打开星图/储物舱/聊天时暂停飞行控制。
+            lastControlMask = 0;
+            return;
+        }
+
+        // 骑乘时 Q/E 改为翻滚：消费掉原版的丢弃/背包按键，避免误触。
+        while (mc.options.keyDrop.consumeClick()) {
+            // 由火箭控制处理
+        }
+        while (mc.options.keyInventory.consumeClick()) {
+            // 由火箭控制处理
+        }
+
+        int mask = 0;
+        if (mc.options.keyUp.isDown()) {
+            mask |= RocketEntity.CONTROL_FORWARD;
+        }
+        if (mc.options.keyDown.isDown()) {
+            mask |= RocketEntity.CONTROL_BACK;
+        }
+        if (mc.options.keyLeft.isDown()) {
+            mask |= RocketEntity.CONTROL_LEFT;
+        }
+        if (mc.options.keyRight.isDown()) {
+            mask |= RocketEntity.CONTROL_RIGHT;
+        }
+        if (mc.options.keyDrop.isDown()) {
+            mask |= RocketEntity.CONTROL_ROLL_LEFT;
+        }
+        if (mc.options.keyInventory.isDown()) {
+            mask |= RocketEntity.CONTROL_ROLL_RIGHT;
+        }
+
+        // 按住时持续发送；松开后补发一次 0，让服务端立即停止旋转。
+        if (mask != 0 || mask != lastControlMask) {
+            PacketDistributor.sendToServer(new RocketControlPacket(mask));
+            lastControlMask = mask;
+        }
+    }
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "P P",
+    "P P"
+  ],
+  "key": {
+    "P": {
+      "item": "newgc:heavy_alloy_plate"
+    }
+  },
+  "result": {
+    "id": "newgc:heavy_duty_boots",
+    "count": 1
+  }
+}

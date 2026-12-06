@@ -1,6 +1,6 @@
 package com.tairitsutek.newgc.Moons.io.client;
 
-import com.tairitsutek.newgc.Moons.deimos.client.DeimosSkyEffects;
+import com.tairitsutek.newgc.Moons.io.client.IoSkyEffects;
 import com.tairitsutek.newgc.NewGalaxyMain;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
@@ -15,7 +15,7 @@ public class IoClientSetup {
     public static void registerDimensionEffects(RegisterDimensionSpecialEffectsEvent event) {
         event.register(
                 ResourceLocation.fromNamespaceAndPath(NewGalaxyMain.MODID, "io_sky"),
-                new DeimosSkyEffects()
+                new IoSkyEffects()
         );
     }
 }

@@ -64,47 +64,48 @@ public class RocketAssemblerScreen extends StyledContainerScreen<RocketAssembler
         int x = (width - imageWidth) / 2;
         int y = (height - imageHeight) / 2;
 
-        UiTheme.screen(g, x, y, imageWidth, imageHeight);
+        GcGui.panel(g, x, y, imageWidth, imageHeight);
 
-        // 极淡的火箭轮廓，仅用于提示布局，不抢槽位视觉
-        g.fill(x + 66, y + 38, x + 110, y + 132, 0x142B647A);
-        g.fill(x + 44, y + 56, x + 66, y + 96, 0x0C2B647A);
-        g.fill(x + 110, y + 56, x + 132, y + 96, 0x0C2B647A);
-        g.fill(x + 77, y + 38, x + 99, y + 40, 0x305A9CB8);
-        g.fill(x + 69, y + 110, x + 107, y + 112, 0x305A9CB8);
+        // 极淡的火箭轮廓，仅用于提示布局。
+        g.fill(x + 51, y + 38, x + 95, y + 132, 0x208B8B8B);
+        g.fill(x + 29, y + 56, x + 51, y + 112, 0x148B8B8B);
+        g.fill(x + 95, y + 56, x + 117, y + 112, 0x148B8B8B);
+        g.fill(x + 62, y + 38, x + 84, y + 40, 0x408B8B8B);
+        g.fill(x + 54, y + 110, x + 92, y + 112, 0x408B8B8B);
 
         // 按火箭外形绘制 14 个输入槽
         for (int slot = 0; slot < RocketAssemblerLayout.INPUT_SLOTS; slot++) {
-            UiTheme.slot(g, x + RocketAssemblerLayout.slotX(slot),
+            GcGui.slot(g, x + RocketAssemblerLayout.slotX(slot),
                     y + RocketAssemblerLayout.slotY(slot));
         }
-        UiTheme.slot(g,
+        GcGui.slot(g,
                 x + RocketAssemblerLayout.slotX(RocketAssemblerLayout.OUTPUT_SLOT),
                 y + RocketAssemblerLayout.slotY(RocketAssemblerLayout.OUTPUT_SLOT));
 
-        // 组装状态 + JEI 配方按钮，二者都是可悬停的状态区域。
+        // 组装状态 + JEI 配方按钮。
         boolean ready = this.menu.getCanAssemble();
-        g.fill(x + 140, y + 34, x + 194, y + 54, ready ? 0x4020644A : 0x40112735);
+        g.fill(x + 140, y + 34, x + 194, y + 54, ready ? 0xFFB7D8B7 : 0xFFBDBDBD);
+        g.fill(x + 140, y + 34, x + 194, y + 35, GcGui.PANEL_LIGHT);
         g.drawCenteredString(this.font,
                 Component.translatable(ready
                         ? "gui.newgc.machine.assembler_ready"
                         : "gui.newgc.machine.assembler_waiting"),
-                x + 167, y + 40, ready ? UiTheme.GOOD : UiTheme.MUTED);
+                x + 167, y + 40, GcGui.TEXT);
 
-        g.fill(x + 140, y + 106, x + 194, y + 122, 0x40112735);
-        g.fill(x + 140, y + 106, x + 194, y + 107, UiTheme.ACCENT_DIM);
+        g.fill(x + 140, y + 106, x + 194, y + 122, 0xFFBDBDBD);
+        g.fill(x + 140, y + 106, x + 194, y + 107, GcGui.PANEL_LIGHT);
         g.drawCenteredString(this.font,
                 Component.translatable("gui.newgc.machine.recipe_button"),
-                x + 167, y + 110, UiTheme.ACCENT);
+                x + 167, y + 110, GcGui.TEXT);
 
         // 玩家背包
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                UiTheme.slot(g, x + 8 + col * 18, y + 158 + row * 18);
+                GcGui.slot(g, x + 8 + col * 18, y + 158 + row * 18);
             }
         }
         for (int col = 0; col < 9; col++) {
-            UiTheme.slot(g, x + 8 + col * 18, y + 216);
+            GcGui.slot(g, x + 8 + col * 18, y + 216);
         }
     }
 

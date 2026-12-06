@@ -50,17 +50,18 @@ public class StarMapScreen extends Screen {
                     .createCompositeState(false)
     );
 
-    private static final int COLOR_BG_TOP    = 0xFF08111C;
-    private static final int COLOR_BG_BOTTOM = 0xFF02050A;
+    private static final int COLOR_BG_TOP    = 0xFF03070D;
+    private static final int COLOR_BG_BOTTOM = 0xFF000000;
 
-    private static final float[] C_ORBIT        = {0.30f, 0.52f, 0.64f, 0.32f};
-    private static final float[] C_ORBIT_MID    = {0.34f, 0.62f, 0.76f, 0.07f};
-    private static final float[] C_MOON_ORBIT   = {0.26f, 0.46f, 0.56f, 0.38f};
-    private static final float[] C_ORBIT_SELECT = {0.45f, 0.88f, 0.98f, 0.95f};
-    private static final float[] C_ORBIT_FOCUS  = {0.48f, 0.90f, 0.72f, 0.92f};
-    private static final float[] C_ORBIT_GLOW   = {0.32f, 0.58f, 0.72f, 0.035f};
-    private static final float[] C_ASTEROID     = {0.54f, 0.48f, 0.42f, 1.0f};
-    private static final float[] C_ASTEROID_2   = {0.42f, 0.35f, 0.29f, 1.0f};
+    private static final float[] C_GRID         = {0.22f, 0.52f, 0.68f, 0.12f};
+    private static final float[] C_ORBIT        = {0.22f, 0.60f, 0.82f, 0.58f};
+    private static final float[] C_ORBIT_MID    = {0.30f, 0.70f, 0.92f, 0.09f};
+    private static final float[] C_MOON_ORBIT   = {0.34f, 0.66f, 0.84f, 0.62f};
+    private static final float[] C_ORBIT_SELECT = {0.62f, 0.92f, 1.0f, 1.0f};
+    private static final float[] C_ORBIT_FOCUS  = {0.72f, 0.96f, 1.0f, 1.0f};
+    private static final float[] C_ORBIT_GLOW   = {0.20f, 0.48f, 0.68f, 0.13f};
+    private static final float[] C_ASTEROID     = {0.65f, 0.26f, 0.22f, 1.0f};
+    private static final float[] C_ASTEROID_2   = {0.42f, 0.16f, 0.15f, 1.0f};
     private static final float[] C_KUIPER       = {0.42f, 0.54f, 0.60f, 1.0f};
     private static final float[] C_KUIPER_2     = {0.29f, 0.42f, 0.48f, 1.0f};
     private static final float[] C_OORT         = {0.35f, 0.48f, 0.60f, 1.0f};
@@ -70,6 +71,8 @@ public class StarMapScreen extends Screen {
 
     private static final int COLOR_SELECT       = 0xFF66D79B;
     private static final int COLOR_MOON_SELECT  = 0xFF78D8F0;
+    private static final int COLOR_MAP_SELECT   = 0xFFE0F8FF;
+    private static final int COLOR_MAP_BORDER   = 0xFF3E8DB8;
 
     private static final int COLOR_LIST_BG_TOP     = UiTheme.PANEL_TOP;
     private static final int COLOR_LIST_BG_BOTTOM  = UiTheme.PANEL_BOTTOM;
@@ -463,7 +466,9 @@ public class StarMapScreen extends Screen {
         if (!isReachable(selected.getDimension())) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return false;
-        return !mc.level.dimension().equals(selected.getDimension());
+        // 火箭模式允许选择当前星球，从轨道重新降落到本星球地表；
+        // 传送器模式仍然禁止原地传送。
+        return rocketMode || !mc.level.dimension().equals(selected.getDimension());
     }
 
     private Selection getTeleportTarget() {
@@ -489,8 +494,15 @@ public class StarMapScreen extends Screen {
         return mc.level == null ? null : mc.level.dimension();
     }
 
+    /**
+     * 是否没有“其他天体”目标。
+     * <p>
+     * “本星球降落”始终可用，因此不再用 {@code hasAnyTarget} 判断；
+     * 这个状态只用于提示玩家：可以选择本星球，或关闭星图进入漂流。
+     */
     private boolean rocketNoTargets() {
-        return rocketMode && !RocketDestinations.hasAnyTarget(currentDimension(), rocketTier());
+        return rocketMode
+                && !RocketDestinations.hasAnyOtherTarget(currentDimension(), rocketTier());
     }
 
     private String restrictedTargets() {
@@ -499,10 +511,7 @@ public class StarMapScreen extends Screen {
     }
 
     private String noTargetsHint() {
-        RocketEntity rocket = currentRocket();
-        int seconds = rocket == null ? 0
-                : Math.max(0, (rocket.getDriftCountdownTicks() + 19) / 20);
-        return Component.translatable("gui.newgc.star_map.hint.no_targets", seconds).getString();
+        return Component.translatable("gui.newgc.star_map.hint.current_only").getString();
     }
 
     private String restrictionHint() {
@@ -510,7 +519,9 @@ public class StarMapScreen extends Screen {
             return noTargetsHint();
         }
         String hintKey;
-        if (rocketTier() >= RocketDestinations.TIER_3) {
+        if (rocketTier() >= RocketDestinations.TIER_4) {
+            hintKey = "gui.newgc.star_map.hint.tier4";
+        } else if (rocketTier() >= RocketDestinations.TIER_3) {
             hintKey = "gui.newgc.star_map.hint.tier3";
         } else if (rocketTier() >= RocketDestinations.TIER_2) {
             hintKey = "gui.newgc.star_map.hint.tier2";
@@ -594,8 +605,10 @@ public class StarMapScreen extends Screen {
                 ModDimensions.SATURN_LEVEL_KEY,
                 tex("saturn_icon.png"), 16, PLANET_ICON_DISPLAY,
                 false,
-                List.of(new Moon("gui.newgc.moon.titan", 24, 16, 1.8f, 0f,
-                        16, 7, tex("titan_icon.png"), ModDimensions.TITAN_LEVEL_KEY))));
+                List.of(new Moon("gui.newgc.moon.enceladus", 16, 11, 2.8f, 0f,
+                                16, 6, tex("enceladus_icon.png"), ModDimensions.ENCELADUS_LEVEL_KEY),
+                        new Moon("gui.newgc.moon.titan", 28, 19, 1.6f, (float) Math.PI,
+                                16, 7, tex("titan_icon.png"), ModDimensions.TITAN_LEVEL_KEY))));
         planets.add(new Planet("gui.newgc.planet.uranus", "newgc:uranus",
                 394, 217, 0.012f, (float) (Math.PI * 1.6), 10,
                 ModDimensions.URANUS_LEVEL_KEY,
@@ -1102,9 +1115,11 @@ public class StarMapScreen extends Screen {
         if (h < 150) return;
 
         UiTheme.panel(g, x, y, w, h);
+        drawRect2(g, x, y, x + w, y + h, COLOR_MAP_BORDER);
+        drawCornerBrackets(g, x, y, x + w, y + h, 0x9078D8F0);
         g.fillGradient(x + 1, y + 1, x + w - 1, y + 18,
-                0x301D4560, 0x001D4560);
-        g.fill(x + 1, y + 18, x + w - 1, y + 19, 0x4078D8F0);
+                0x481D4560, 0x001D4560);
+        g.fill(x + 1, y + 18, x + w - 1, y + 19, 0x7078D8F0);
         g.drawString(this.font,
                 Component.translatable("gui.newgc.star_map.info.title").getString(),
                 x + 8, y + 5, UiTheme.TEXT, true);
@@ -1138,6 +1153,7 @@ public class StarMapScreen extends Screen {
         g.drawString(this.font, Component.translatable(typeKey).getString(),
                 x + 38, y + 36, COLOR_INFO_LABEL, false);
 
+        g.fill(x + 7, y + 51, x + w - 7, y + 52, 0x504A90B8);
         int lineY = y + 56;
         lineY = drawInfoLine(g, x, lineY, "status", statusText(dimension), statusColor(dimension));
         lineY = drawInfoLine(g, x, lineY, "gravity", gravityText(dimension), COLOR_INFO_VALUE);
@@ -1234,6 +1250,7 @@ public class StarMapScreen extends Screen {
         if (dimension.equals(ModDimensions.EUROPA_LEVEL_KEY)
                 || dimension.equals(ModDimensions.GANYMEDE_LEVEL_KEY)
                 || dimension.equals(ModDimensions.CALLISTO_LEVEL_KEY)
+                || dimension.equals(ModDimensions.ENCELADUS_LEVEL_KEY)
                 || dimension.equals(ModDimensions.TITAN_LEVEL_KEY)
                 || dimension.equals(ModDimensions.TITANIA_LEVEL_KEY)
                 || dimension.equals(ModDimensions.OBERON_LEVEL_KEY)
@@ -1295,10 +1312,11 @@ public class StarMapScreen extends Screen {
 
     private void drawBackground(GuiGraphics graphics) {
         graphics.fillGradient(0, 0, this.width, this.height, COLOR_BG_TOP, COLOR_BG_BOTTOM);
-        graphics.fillGradient(0, 0, this.width, this.height / 2, 0x181C4B63, 0x001C4B63);
-        graphics.fillGradient(0, this.height / 3, this.width, this.height, 0x00030A12, 0x40030A12);
-        graphics.fillGradient(0, 0, this.width, 58, 0xD008111C, 0x4008111C);
-        graphics.fill(0, LIST_Y - 6, this.width, LIST_Y - 5, 0x4078D8F0);
+        // 极淡的冷蓝色雾层，主要亮度交给轨道环和网格。
+        graphics.fillGradient(0, 0, this.width, this.height / 2, 0x0C163247, 0x00163247);
+        graphics.fillGradient(0, this.height / 3, this.width, this.height, 0x00000000, 0x58000000);
+        graphics.fillGradient(0, 0, this.width, 58, 0xD0040A12, 0x30040A12);
+        graphics.fill(0, LIST_Y - 6, this.width, LIST_Y - 5, 0x604A90B8);
     }
 
     /**
@@ -1332,6 +1350,8 @@ public class StarMapScreen extends Screen {
         VertexConsumer vc = bufferSource.getBuffer(STAR_MAP_LINES);
         long now = System.currentTimeMillis();
 
+        // 深蓝菱形网格：只在屏幕空间绘制，不影响原有的开图/平移动画。
+        renderGrid(vc, mat);
         // 只保留背景星空与流星，不再绘制星云、极光、日冕和行星光晕。
         renderStars(vc, mat, now);
 
@@ -1349,8 +1369,11 @@ public class StarMapScreen extends Screen {
             float[] color = focused ? C_ORBIT_FOCUS
                     : selectedPlanet ? C_ORBIT_SELECT
                     : hoveredPlanet ? C_ORBIT_SELECT : C_ORBIT;
+            // 宽而暗的外环 + 窄而亮的内环，形成参考图中的蓝色轨道线。
+            appendEllipse(vc, mat, p.orbitA, p.orbitB, C_ORBIT_GLOW,
+                    orbitSegments, highlight ? 2.0f : 1.35f);
             appendEllipse(vc, mat, p.orbitA, p.orbitB, color,
-                    orbitSegments, highlight ? 0.95f : 0.45f);
+                    orbitSegments, highlight ? 1.0f : 0.62f);
         }
 
         if (isFocusMode() && focusedPlanet != null && !focusedPlanet.moons.isEmpty()) {
@@ -1370,6 +1393,20 @@ public class StarMapScreen extends Screen {
 
         renderShootingStars(vc, mat, now);
         graphics.flush();
+    }
+
+    /** 屏幕空间菱形网格，和轨道/星空一样由线段批次提交。 */
+    private void renderGrid(VertexConsumer vc, Matrix4f mat) {
+        int step = 64;
+        int max = this.width + this.height;
+        for (int x = -this.height; x <= max; x += step) {
+            appendSegment(vc, mat, x, 0f, x + this.height, this.height,
+                    1.0f, C_GRID);
+        }
+        for (int x = 0; x <= max; x += step) {
+            appendSegment(vc, mat, x, 0f, x - this.height, this.height,
+                    1.0f, C_GRID);
+        }
     }
 
     private void renderStars(VertexConsumer vc, Matrix4f mat, long now) {
@@ -1501,10 +1538,10 @@ public class StarMapScreen extends Screen {
             if (isCurrent) {
                 drawCurrentMarker(graphics, px, py, r);
             }
-            if (mapScale > 0.85f || isHovered
+            if (mapScale > 0.55f || isHovered
                     || (selected != null && !selected.isMoon() && selected.planet == p)) {
                 graphics.drawCenteredString(this.font, p.displayName(),
-                        px, py + size / 2 + 2, planetReachable ? 0xE0FFFFFF : 0xFFFF6060);
+                        px, py + size / 2 + 2, planetReachable ? 0xF0FFFFFF : 0xFFFF6060);
             }
 
             if (isFocusMode() && focusedPlanet == p && !p.moons.isEmpty()) {
@@ -1548,9 +1585,9 @@ public class StarMapScreen extends Screen {
                     if (moonCurrent) {
                         drawCurrentMarker(graphics, mx, my, msize / 2);
                     }
-                    if (mapScale > 1.2f || moonHovered || isSelectedMoon) {
+                            if (mapScale > 0.72f || moonHovered || isSelectedMoon) {
                         graphics.drawCenteredString(this.font, m.displayName(),
-                                mx, my + msize / 2 + 2, moonReachable ? 0xC0FFFFFF : 0xFFFF6060);
+                                mx, my + msize / 2 + 2, moonReachable ? 0xD8FFFFFF : 0xFFFF6060);
                     }
                 }
             }
@@ -1560,7 +1597,7 @@ public class StarMapScreen extends Screen {
                 float scaleFactor = 1.0f + 0.15f * pulse;
                 int pad = (int) ((r + 4) * scaleFactor);
                 int alpha = 0x80 + (int) (0x7F * pulse);
-                int color = (COLOR_SELECT & 0x00FFFFFF) | (alpha << 24);
+                int color = (COLOR_MAP_SELECT & 0x00FFFFFF) | (alpha << 24);
                 drawSelectionFrame(graphics, px - pad, py - pad, px + pad, py + pad, color);
             }
             if (mode == Mode.FOCUS_PLANET && focusedPlanet == p) {
@@ -1570,7 +1607,7 @@ public class StarMapScreen extends Screen {
                 float scaleFactor = 1.0f + (1.0f - easedT) * 1.5f + 0.12f * pulse;
                 int pad = (int) ((r + 6) * scaleFactor);
                 int alpha = (int) (0x40 + 0xBF * easedT * (0.7f + 0.3f * pulse));
-                int color = (COLOR_SELECT & 0x00FFFFFF) | (alpha << 24);
+                int color = (COLOR_MAP_SELECT & 0x00FFFFFF) | (alpha << 24);
                 drawSelectionFrame(graphics, px - pad, py - pad, px + pad, py + pad, color);
             }
         }
@@ -1789,10 +1826,12 @@ public class StarMapScreen extends Screen {
         int x1 = LIST_X + LIST_W, y1 = LIST_Y + totalH;
 
         UiTheme.panel(g, x0, y0, LIST_W, totalH);
+        drawRect2(g, x0, y0, x1, y1, COLOR_MAP_BORDER);
+        drawCornerBrackets(g, x0, y0, x1, y1, 0x9078D8F0);
         g.fillGradient(x0 + 1, y0 + 1, x1 - 1, y0 + LIST_TITLE_H,
-                0x301D4560, 0x001D4560);
+                0x481D4560, 0x001D4560);
         g.fill(x0 + 1, y0 + LIST_TITLE_H - 1, x1 - 1, y0 + LIST_TITLE_H,
-                0x4078D8F0);
+                0x7078D8F0);
         g.drawString(this.font,
                 Component.translatable("gui.newgc.star_map.list_title").getString(),
                 x0 + 8, y0 + 6, UiTheme.TEXT, true);
@@ -1862,6 +1901,8 @@ public class StarMapScreen extends Screen {
                     0x4066D79B, 0x1066D79B);
             g.fill(rowX, rowY, rowX + 2, rowY + LIST_ROW_H, COLOR_SELECT);
         }
+        drawRect2(g, rowX, rowY, rowX + rowW, rowY + LIST_ROW_H,
+                isSelected ? 0xA078D8F0 : 0x304A90B8);
 
         g.drawString(this.font, trimToWidth(p.displayName(), rowW - 22),
                 rowX + 7, rowY + 4, COLOR_ROW_TEXT, true);
@@ -1898,6 +1939,8 @@ public class StarMapScreen extends Screen {
                     0x2878D8F0, 0x0678D8F0);
             g.fill(moonX, rowY, moonX + 2, rowY + MOON_ROW_H, COLOR_MOON_SELECT);
         }
+        drawRect2(g, moonX, rowY, rowX + rowW, rowY + MOON_ROW_H,
+                isSelected ? 0x9078D8F0 : 0x243E6E8C);
 
         g.drawString(this.font, "· " + trimToWidth(m.displayName(),
                         rowW - MOON_INDENT - 12),

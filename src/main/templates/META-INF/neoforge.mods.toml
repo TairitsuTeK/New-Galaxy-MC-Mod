@@ -1,12 +1,12 @@
 modLoader = "javafml"
-loaderVersion = "[4,)"
-license = "MIT"
+loaderVersion = "${loader_version_range}"
+license = "${mod_license}"
 
 [[mods]]
 modId = "newgc"
 version = "${mod_version}"
-displayName = "Galaxy NEW"
-description = '''NEW Galaxy and Planets mod supported on new mc version.'''
+displayName = "${mod_name}"
+description = '''New Galaxy is a space exploration mod for Minecraft 1.21.1, adding planets, moons, rockets, oxygen, machines, and custom sky/weather systems.'''
 
 [[mixins]]
 config = "newgc.mixins.json"
@@ -21,7 +21,7 @@ side = "BOTH"
 [[dependencies.newgc]]
 modId = "minecraft"
 type = "required"
-versionRange = "[1.21.1,1.22)"
+versionRange = "${minecraft_version_range}"
 ordering = "NONE"
 side = "BOTH"
 

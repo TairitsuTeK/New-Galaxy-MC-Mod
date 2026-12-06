@@ -27,6 +27,12 @@ public class ToolsItem {
     public static final DeferredItem<Item> OXYGEN_TANK_ULTIMATE = ITEMS.register("oxygen_tank_ultimate", () -> new OxygenTankItem(new Item.Properties().durability(27000)));
     public static final DeferredItem<Item> OXYGEN_TANK_SUPREME = ITEMS.register("oxygen_tank_supreme", () -> new OxygenTankItem(new Item.Properties().durability(81000)));
 
+    // ===== 太空装备 =====
+    /** 频率模块：佩戴在银河装备栏后才启用太空环境音。 */
+    public static final DeferredItem<Item> FREQUENCY_MODULE = ITEMS.register(
+            "frequency_module",
+            () -> new Item(new Item.Properties().stacksTo(1)));
+
     // ===== 磁场计 =====
     public static final DeferredItem<Item> MAGNETOMETER = ITEMS.register(
             "magnetometer",
@@ -55,6 +61,26 @@ public class ToolsItem {
                         output.accept(OXYGEN_TANK_ADVANCED.get());
                         output.accept(OXYGEN_TANK_ULTIMATE.get());
                         output.accept(OXYGEN_TANK_SUPREME.get());
+
+                        // 可穿戴装备
+                        output.accept(WearablesItem.OXYGEN_MASK.get());
+                        output.accept(WearablesItem.HEAVY_DUTY_HELMET.get());
+                        output.accept(WearablesItem.HEAVY_DUTY_CHESTPLATE.get());
+                        output.accept(WearablesItem.HEAVY_DUTY_LEGGINGS.get());
+                        output.accept(WearablesItem.HEAVY_DUTY_BOOTS.get());
+                        output.accept(WearablesItem.TITANIUM_HELMET.get());
+                        output.accept(WearablesItem.TITANIUM_CHESTPLATE.get());
+                        output.accept(WearablesItem.TITANIUM_LEGGINGS.get());
+                        output.accept(WearablesItem.TITANIUM_BOOTS.get());
+
+                        // 隔热服
+                        output.accept(WearablesItem.THERMAL_HELMET.get());
+                        output.accept(WearablesItem.THERMAL_CHESTPLATE.get());
+                        output.accept(WearablesItem.THERMAL_LEGGINGS.get());
+                        output.accept(WearablesItem.THERMAL_BOOTS.get());
+
+                        // 太空环境音模块
+                        output.accept(FREQUENCY_MODULE.get());
 
                         // 磁场计
                         output.accept(MAGNETOMETER.get());

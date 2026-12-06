@@ -15,9 +15,11 @@ public class JupiterCameraShake {
     private static final RandomSource RNG = RandomSource.create();
 
     private static final float SMOOTH = 0.02f;
-    private static final float SHAKE_THRESHOLD = 1.3f;
-    private static final float SHAKE_AMPLITUDE = 2.5f;
-    private static final float SHAKE_FREQUENCY = 0.15f;
+    /** 从 PEAK 阶段（约 1.0~1.5）就开始明显晃动。 */
+    private static final float SHAKE_THRESHOLD = 1.15f;
+    /** 木星风暴的镜头晃动是全场最强的：2.5 → 4.5。 */
+    private static final float SHAKE_AMPLITUDE = 4.5f;
+    private static final float SHAKE_FREQUENCY = 0.20f;
 
     private static float smoothedStrength = 0.0f;
     private static float shakeTime = 0f;
@@ -46,8 +48,8 @@ public class JupiterCameraShake {
         float waveX = (float) Math.sin(shakeTime * SHAKE_FREQUENCY) * intensity * SHAKE_AMPLITUDE;
         float waveY = (float) Math.cos(shakeTime * SHAKE_FREQUENCY * 1.3f) * intensity * SHAKE_AMPLITUDE * 0.6f;
 
-        float jitterX = (RNG.nextFloat() - 0.5f) * intensity * 0.5f;
-        float jitterY = (RNG.nextFloat() - 0.5f) * intensity * 0.5f;
+        float jitterX = (RNG.nextFloat() - 0.5f) * intensity * 1.0f;
+        float jitterY = (RNG.nextFloat() - 0.5f) * intensity * 1.0f;
 
         event.setYaw(event.getYaw() + waveX + jitterX);
         event.setPitch(event.getPitch() + waveY + jitterY);

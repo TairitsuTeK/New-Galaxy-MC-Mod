@@ -37,3 +37,6 @@ local.properties
 # ===== 根目录下的汇总脚本与临时文本（防止误传源码数据）=====
 /*.txt
 /*.py
+# Local reference source (not committed)
+/galacticraft/
+

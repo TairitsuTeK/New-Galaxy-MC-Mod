@@ -187,6 +187,10 @@ public class ModDimensions {
     public static final ResourceKey<Level> TITAN_LEVEL_KEY = levelKey("titan");
     public static final ResourceKey<DimensionType> TITAN_TYPE_KEY = typeKey("titan");
 
+    public static final ResourceKey<LevelStem> ENCELADUS_KEY = stemKey("enceladus");
+    public static final ResourceKey<Level> ENCELADUS_LEVEL_KEY = levelKey("enceladus");
+    public static final ResourceKey<DimensionType> ENCELADUS_TYPE_KEY = typeKey("enceladus");
+
     public static final ResourceKey<LevelStem> TITANIA_KEY = stemKey("titania");
     public static final ResourceKey<Level> TITANIA_LEVEL_KEY = levelKey("titania");
     public static final ResourceKey<DimensionType> TITANIA_TYPE_KEY = typeKey("titania");
@@ -227,7 +231,7 @@ public class ModDimensions {
             IO_LEVEL_KEY, SATURN_LEVEL_KEY, URANUS_LEVEL_KEY, NEPTUNE_LEVEL_KEY,
             PLUTO_LEVEL_KEY, MAKEMAKE_LEVEL_KEY, HAUMEA_LEVEL_KEY, ERIS_LEVEL_KEY,
             EUROPA_LEVEL_KEY, GANYMEDE_LEVEL_KEY, CALLISTO_LEVEL_KEY, TITAN_LEVEL_KEY,
-            TITANIA_LEVEL_KEY, OBERON_LEVEL_KEY, TRITON_LEVEL_KEY, CHARON_LEVEL_KEY,
+            ENCELADUS_LEVEL_KEY, TITANIA_LEVEL_KEY, OBERON_LEVEL_KEY, TRITON_LEVEL_KEY, CHARON_LEVEL_KEY,
             HIIAKA_LEVEL_KEY, PROXIMA_B_LEVEL_KEY
     );
 

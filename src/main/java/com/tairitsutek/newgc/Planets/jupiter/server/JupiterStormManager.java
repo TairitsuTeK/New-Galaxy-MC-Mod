@@ -52,6 +52,24 @@ public class JupiterStormManager {
     /** 网络同步间隔（tick） */
     private static final int SYNC_INTERVAL = 10;
 
+    /**
+     * 木星风暴的横向风向（弧度）。
+     * <p>
+     * 客户端风粒子（{@code JupiterWindParticles} / {@code JupiterStormGustParticles}）
+     * 与服务端的风力推动共用这一个方向，玩家被吹动的方向才会和看到的粒子完全一致。
+     */
+    public static final float WIND_ANGLE = (float) Math.toRadians(35.0f);
+
+    /** 风向单位向量的 X 分量。 */
+    public static float windX() {
+        return (float) Math.cos(WIND_ANGLE);
+    }
+
+    /** 风向单位向量的 Z 分量。 */
+    public static float windZ() {
+        return (float) Math.sin(WIND_ANGLE);
+    }
+
     private static Phase currentPhase = Phase.CALM;
     private static int phaseTimer = 0;
     private static int globalTick = 0;

@@ -1,22 +1,23 @@
 {
   "type": "minecraft:crafting_shaped",
+  "category": "misc",
   "pattern": [
     "RRR",
     "IMI",
     "ICI"
   ],
   "key": {
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "I": {
+      "item": "newgc:steel_plate"
+    },
     "M": {
       "item": "newgc:mechanical_casing"
     },
-    "I": {
-      "item": "newgc:tin_plate"
-    },
     "C": {
       "item": "minecraft:coal"
-    },
-    "R": {
-      "item": "minecraft:redstone"
     }
   },
   "result": {

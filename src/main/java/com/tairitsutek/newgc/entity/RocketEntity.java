@@ -5,10 +5,14 @@ import com.tairitsutek.newgc.block.LaunchPadBlock;
 import com.tairitsutek.newgc.block.MachinesBlock;
 import com.tairitsutek.newgc.event.SpaceReturnData;
 import com.tairitsutek.newgc.network.RocketOrbitPacket;
+import com.tairitsutek.newgc.particle.ModParticleTypes;
+import com.tairitsutek.newgc.space.CrashCraterManager;
 import com.tairitsutek.newgc.space.SpaceLocations;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -29,14 +33,20 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -44,9 +54,11 @@ import org.jetbrains.annotations.Nullable;
  * 可发射的一阶/二阶/三阶火箭。
  * <p>
  * 状态机：停靠（IDLE）→ 点火倒计时（COUNTDOWN）→ 上升（ASCENT）→ 轨道（ORBIT）。
- * 到达轨道后由玩家在星图中选择目标星球，火箭连同玩家一起传送到目的地，不再返回发射平台。
+ * 上升阶段为自由飞行：可以 360° 转向、平飞或俯冲；高速俯冲撞地会坠毁爆炸，
+ * 轻触地面则安全着陆。到达轨道高度后由玩家在星图中选择目标星球，
+ * 火箭连同玩家一起传送到目的地，不再返回发射平台。
  * <p>
- * 发射时 2x2 发射平台会被拆下并存入火箭储物舱（按 F 打开）。
+ * 发射时 3x3 发射平台会被拆下并存入火箭储物舱（按 F 打开）。
  */
 public class RocketEntity extends Entity {
 
@@ -59,20 +71,16 @@ public class RocketEntity extends Entity {
 
     /** 点火到升空的倒计时（tick）：10 秒。 */
     public static final int COUNTDOWN_TICKS = 200;
-    /** 一阶火箭上升到轨道的总时长（tick）：3600 tick = 180 秒。 */
-    public static final int ASCENT_TICKS_TIER1 = 3600;
-    /** 二阶火箭上升到轨道的总时长（tick）：3000 tick = 150 秒。 */
-    public static final int ASCENT_TICKS_TIER2 = 3000;
-    /** 三阶火箭上升到轨道的总时长（tick）：2400 tick = 120 秒。 */
-    public static final int ASCENT_TICKS_TIER3 = 2400;
+    /** 一阶火箭上升到轨道的总时长（tick）：960 tick = 48 秒。 */
+    public static final int ASCENT_TICKS_TIER1 = RocketFlightProfile.ascentTicks(1);
+    /** 二阶火箭上升到轨道的总时长（tick）：750 tick = 37.5 秒。 */
+    public static final int ASCENT_TICKS_TIER2 = RocketFlightProfile.ascentTicks(2);
+    /** 三阶火箭上升到轨道的总时长（tick）：600 tick = 30 秒。 */
+    public static final int ASCENT_TICKS_TIER3 = RocketFlightProfile.ascentTicks(3);
     /** 兼容旧调用；默认按一阶火箭计算。 */
     public static final int ASCENT_TICKS = ASCENT_TICKS_TIER1;
     /** 没有可用目标时，星图保留的倒计时；结束后自动进入漂流。 */
     public static final int NO_TARGET_GRACE_TICKS = 100;
-    /** 相对发射高度需要爬升的距离（格）。 */
-    private static final double ORBIT_CLIMB = 4500.0D;
-    /** 倒计时烟雾向外扩散时使用的喷口半径。 */
-    private static final double COUNTDOWN_SMOKE_RADIUS = 0.42D;
     /** 漂流维度内的起点；X 由发射星系决定，沿 Y 轴向下漂移。 */
     private static final double SPACE_DRIFT_START_Y = 128.0D;
     private static final double SPACE_DRIFT_START_Z = 0.0D;
@@ -84,12 +92,37 @@ public class RocketEntity extends Entity {
     /** 未成功创建太空维度时的旧版原维度下降兜底速度。 */
     private static final double LEGACY_DRIFT_FALL_SPEED = 0.6D;
     private static final double LEGACY_DRIFT_DAMAGE_ALTITUDE = 120.0D;
-    /** 上升曲线指数：保留加速感，但避免前段长时间过慢。 */
-    private static final double ASCENT_CURVE = 1.4D;
+    /**
+     * 俯冲坠毁判定：向下速度超过该值（格/tick）时撞击地面会爆炸。
+     * 0.5 格/tick = 10 格/秒，只有真正的高速俯冲才会坠毁。
+     */
+    private static final double CRASH_MIN_DOWN_SPEED = 0.5D;
+    /** 坠毁爆炸威力：原版 TNT 的 10 倍。 */
+    private static final float CRASH_EXPLOSION_POWER = 4.0F * 10.0F;
     /** 储物舱容量。 */
     public static final int CARGO_SIZE = 9;
+    /** 火箭燃料箱容量（单位仅用于界面显示，当前创造模式不消耗）。 */
+    public static final int FUEL_CAPACITY = 1000;
     /** 落点需要预留的空方块高度（保证玩家头部不会卡进地形）。 */
     public static final int LANDING_CLEARANCE = 5;
+
+    // ===== 飞行控制输入位掩码（C2S） =====
+    /** W：低头 / 俯冲。 */
+    public static final int CONTROL_FORWARD = 1;
+    /** S：抬头。 */
+    public static final int CONTROL_BACK = 1 << 1;
+    /** A：左偏航。 */
+    public static final int CONTROL_LEFT = 1 << 2;
+    /** D：右偏航。 */
+    public static final int CONTROL_RIGHT = 1 << 3;
+    /** Q：左滚。 */
+    public static final int CONTROL_ROLL_LEFT = 1 << 4;
+    /** E：右滚。 */
+    public static final int CONTROL_ROLL_RIGHT = 1 << 5;
+
+    private static final float PITCH_STEP = 1.0F;
+    private static final float YAW_STEP = 2.0F;
+    private static final float ROLL_STEP = 2.0F;
 
     private static final EntityDataAccessor<Integer> DATA_STATE =
             SynchedEntityData.defineId(RocketEntity.class, EntityDataSerializers.INT);
@@ -104,8 +137,11 @@ public class RocketEntity extends Entity {
     /** 起飞点的 Y 坐标，客户端用它复算上升曲线。 */
     private static final EntityDataAccessor<Float> DATA_START_Y =
             SynchedEntityData.defineId(RocketEntity.class, EntityDataSerializers.FLOAT);
+    /** 火箭滚转角（度）；俯仰和偏航使用原版实体旋转。 */
+    private static final EntityDataAccessor<Float> DATA_ROLL =
+            SynchedEntityData.defineId(RocketEntity.class, EntityDataSerializers.FLOAT);
 
-    /** 停靠的发射平台位置（2x2 最小角），仅用于停靠状态。 */
+    /** 停靠的发射平台位置（3x3 最小角），仅用于停靠状态。 */
     @Nullable
     private BlockPos launchPadPos;
     /** 起飞星球/卫星及平台中心，用于太空漂流死亡后的返航。 */
@@ -117,9 +153,47 @@ public class RocketEntity extends Entity {
     private int flightTicks;
     /** 轨道通知剩余 tick：进入轨道或重新登录后的一小段时间内会重复通知客户端打开星图。 */
     private int announceTicks;
+    /** 上一 tick 的滚转角，用于渲染插值。 */
+    private float zRotO;
+
+    // ===== 客户端预测（只用于视觉平滑，服务端仍是唯一权威）=====
+    /** 最近一次收到的服务端位置。 */
+    private double serverPosX;
+    private double serverPosY;
+    private double serverPosZ;
+    private boolean hasServerPos;
+    /** 与服务端位置误差超过该距离时直接吸附（8 格）。 */
+    private static final double SERVER_SNAP_DISTANCE_SQR = 64.0D;
+    /** 每 tick 向服务端位置修正的比例，越小越平滑但收敛越慢。 */
+    private static final double SERVER_CORRECTION = 0.20D;
 
     /** 储物舱：发射时收纳拆下的发射平台。 */
     private final SimpleContainer cargo = new SimpleContainer(CARGO_SIZE);
+
+    /** 燃料箱：1 格燃料物品槽；当前创造模式不消耗燃料，物品也不会被消耗。 */
+    private final SimpleContainer fuelTank = new SimpleContainer(1);
+    /** 当前燃料量；创造模式始终为满，不随飞行减少。 */
+    private int fuel = FUEL_CAPACITY;
+
+    /** 同步给燃料箱界面的数据：0 = 当前燃料，1 = 容量。 */
+    private final ContainerData fuelData = new ContainerData() {
+        @Override
+        public int get(int index) {
+            return index == 0 ? RocketEntity.this.fuel : FUEL_CAPACITY;
+        }
+
+        @Override
+        public void set(int index, int value) {
+            if (index == 0) {
+                RocketEntity.this.fuel = value;
+            }
+        }
+
+        @Override
+        public int getCount() {
+            return 2;
+        }
+    };
 
     public RocketEntity(EntityType<?> entityType, Level level) {
         super(entityType, level);
@@ -134,6 +208,7 @@ public class RocketEntity extends Entity {
         builder.define(DATA_TIER, RocketDestinations.TIER_1);
         builder.define(DATA_ORIGIN_DIMENSION, "");
         builder.define(DATA_START_Y, 0.0F);
+        builder.define(DATA_ROLL, 0.0F);
     }
 
     public int getState() {
@@ -158,19 +233,96 @@ public class RocketEntity extends Entity {
     }
 
     public void setTier(int tier) {
+        // 当前可获取的火箭为一至四阶；后续加入五阶及以上物品时，
+        // 把上限改为 RocketFlightProfile.MAX_TIER 即可复用完整速度表。
         this.entityData.set(DATA_TIER,
                 Math.max(RocketDestinations.TIER_1,
-                        Math.min(RocketDestinations.TIER_3, tier)));
+                        Math.min(RocketDestinations.TIER_4, tier)));
+    }
+
+    /** 火箭滚转角（度）。 */
+    public float getZRot() {
+        return this.entityData.get(DATA_ROLL);
+    }
+
+    public void setZRot(float roll) {
+        this.entityData.set(DATA_ROLL, roll);
+    }
+
+    /** 发射全过程的竖直进度（0-1）：当前高度相对起飞点/轨道高度的比例。 */
+    public float getFlightProgress() {
+        return this.getFlightProgress(1.0F);
+    }
+
+    /**
+     * 按渲染插值后的竖直位移计算进度，HUD 每帧调用即可实时变化。
+     */
+    public float getFlightProgress(float partialTicks) {
+        double y = Mth.lerp((double) partialTicks, this.yo, this.getY());
+        double startY = this.getStartY();
+        double targetY = this.orbitY();
+        if (targetY <= startY) {
+            return 1.0F;
+        }
+        return Mth.clamp((float) ((y - startY) / (targetY - startY)), 0.0F, 1.0F);
+    }
+
+    /** 相对起飞点的水平偏移距离，HUD 用来显示转向后的实际航线偏移。 */
+    public double getHorizontalDistanceFromLaunch() {
+        double dx = this.getX() - this.getOriginX();
+        double dz = this.getZ() - this.getOriginZ();
+        return Math.sqrt(dx * dx + dz * dz);
+    }
+
+    /**
+     * 渲染插值后的完整朝向：Y 轴偏航、X 轴俯仰、绕箭体纵轴滚转。
+     * <p>
+     * 模型和粒子共用同一个四元数，保证尾焰始终贴着喷口。
+     * 滚转绕局部 Y 轴（火箭纵轴）进行，因此不会改变机头/尾焰的指向，
+     * 只会让助推器和尾翼绕箭体旋转，符合真实火箭的滚转。
+     */
+    public Quaternionf getOrientation(float partialTicks) {
+        float pitch = Mth.rotLerp(partialTicks, this.xRotO, this.getXRot());
+        float yaw = Mth.rotLerp(partialTicks, this.yRotO, this.getYRot());
+        float roll = Mth.rotLerp(partialTicks, this.zRotO, this.getZRot());
+        return new Quaternionf()
+                .rotateY((float) Math.toRadians(180.0F - yaw))
+                .rotateX((float) Math.toRadians(pitch))
+                .rotateY((float) Math.toRadians(roll));
+    }
+
+    /**
+     * 服务端应用客户端控制输入；只允许在上升阶段改变姿态。
+     */
+    public void handleControlInput(int mask) {
+        if (this.getState() != STATE_ASCENT) {
+            return;
+        }
+
+        if ((mask & CONTROL_FORWARD) != 0) {
+            // 允许 360° 无死角转向：俯仰不再限制 ±60°，而是连续绕圈。
+            this.setXRot(Mth.wrapDegrees(this.getXRot() + PITCH_STEP));
+        }
+        if ((mask & CONTROL_BACK) != 0) {
+            this.setXRot(Mth.wrapDegrees(this.getXRot() - PITCH_STEP));
+        }
+        if ((mask & CONTROL_LEFT) != 0) {
+            this.setYRot(Mth.wrapDegrees(this.getYRot() - YAW_STEP));
+        }
+        if ((mask & CONTROL_RIGHT) != 0) {
+            this.setYRot(Mth.wrapDegrees(this.getYRot() + YAW_STEP));
+        }
+        if ((mask & CONTROL_ROLL_LEFT) != 0) {
+            this.setZRot(Mth.wrapDegrees(this.getZRot() - ROLL_STEP));
+        }
+        if ((mask & CONTROL_ROLL_RIGHT) != 0) {
+            this.setZRot(Mth.wrapDegrees(this.getZRot() + ROLL_STEP));
+        }
     }
 
     /** 当前等级对应的上升时长；HUD 与客户端插值共用。 */
     public int getAscentTicks() {
-        if (this.getTier() >= RocketDestinations.TIER_3) {
-            return ASCENT_TICKS_TIER3;
-        }
-        return this.getTier() >= RocketDestinations.TIER_2
-                ? ASCENT_TICKS_TIER2
-                : ASCENT_TICKS_TIER1;
+        return RocketFlightProfile.ascentTicks(this.getTier());
     }
 
     /** 当前等级下，从所在天体可前往的目标名称。 */
@@ -183,14 +335,20 @@ public class RocketEntity extends Entity {
                 this.level().dimension(), this.getTier());
     }
 
-    /** 当前等级下是否有可前往的目标。 */
+    /** 当前等级下是否有可前往的目标（包含本星球降落）。 */
     public boolean hasDestination() {
         return RocketDestinations.hasAnyTarget(this.level().dimension(), this.getTier());
     }
 
-    /** 没有目标时，轨道阶段剩余自动漂流倒计时；其他状态返回 0。 */
+    /** 是否有除本星球以外的目标；没有时保留 5 秒漂流倒计时。 */
+    public boolean hasOtherDestination() {
+        return RocketDestinations.hasAnyOtherTarget(
+                this.level().dimension(), this.getTier());
+    }
+
+    /** 没有其他天体目标时，轨道阶段剩余自动漂流倒计时；其他状态返回 0。 */
     public int getDriftCountdownTicks() {
-        return this.getState() == STATE_ORBIT && !this.hasDestination()
+        return this.getState() == STATE_ORBIT && !this.hasOtherDestination()
                 ? Math.max(0, this.getTimer()) : 0;
     }
 
@@ -227,11 +385,13 @@ public class RocketEntity extends Entity {
         return this.originZ;
     }
 
-    /** 把旧火箭的储物舱复制到太空中的新火箭。 */
+    /** 把旧火箭的储物舱与燃料箱复制到太空中的新火箭。 */
     public void copyCargoFrom(RocketEntity source) {
         for (int i = 0; i < CARGO_SIZE; i++) {
             this.cargo.setItem(i, source.cargo.getItem(i).copy());
         }
+        this.fuelTank.setItem(0, source.fuelTank.getItem(0).copy());
+        this.fuel = source.fuel;
     }
 
     /** 抵达太空维度后启动漂流，不再依赖原维度的轨道状态。 */
@@ -254,25 +414,12 @@ public class RocketEntity extends Entity {
     }
 
     /**
-     * 轨道高度（客户端与服务端使用同一公式，保证两侧位置一致）。
+     * 轨道高度（相对起飞点的固定爬升距离）。
      * <p>
      * 不再被原版建筑高度上限截断：火箭是实体，可以飞到建筑高度之上。
-     * 这样低海拔发射时也能获得完整的爬升距离，而不是很快“到顶”。
      */
     private double orbitY() {
-        return this.getStartY() + ORBIT_CLIMB;
-    }
-
-    /**
-     * 上升曲线：{@code t^1.8} 的缓入曲线，在等级对应的上升时长结束时到达轨道高度。
-     *
-     * @param ticks 已经飞行的 tick 数
-     */
-    private double ascentY(int ticks) {
-        double startY = this.getStartY();
-        double t = Mth.clamp(ticks / (double) this.getAscentTicks(), 0.0D, 1.0D);
-        double eased = Math.pow(t, ASCENT_CURVE);
-        return startY + (this.orbitY() - startY) * eased;
+        return this.getStartY() + RocketFlightProfile.orbitClimb(this.getTier());
     }
 
     /** 太空漂流的 Y 危险线：与原版虚空判定一致。 */
@@ -299,7 +446,7 @@ public class RocketEntity extends Entity {
     }
 
     /**
-     * 火箭是否正停靠在完整的 2x2 发射平台上。
+     * 火箭是否正停靠在完整的 3x3 发射平台上。
      */
     public boolean isOnLaunchPad() {
         BlockPos pad = this.launchPadPos;
@@ -328,6 +475,10 @@ public class RocketEntity extends Entity {
         }
         BlockPos pad = this.launchPadPos;
 
+        this.setXRot(0.0F);
+        this.setYRot(0.0F);
+        this.setZRot(0.0F);
+
         this.setState(STATE_COUNTDOWN);
         this.setTimer(COUNTDOWN_TICKS);
         this.flightTicks = 0;
@@ -336,33 +487,53 @@ public class RocketEntity extends Entity {
         this.setStartY(this.getY());
         this.setOrigin(this.level().dimension(), this.getX(), this.getY(), this.getZ());
 
-        this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                SoundEvents.FLINTANDSTEEL_USE, SoundSource.NEUTRAL, 1.5F, 0.7F);
         return true;
     }
 
     /**
-     * 拆掉 2x2 发射平台，并把平台物品放进储物舱。
+     * 拆掉 3x3 发射平台，并把平台物品放进储物舱。
      */
     private void dismantleLaunchPad(BlockPos pad) {
-        int destroyed = 0;
+        int normalPads = 0;
+        int advancedPads = 0;
         for (int dx = 0; dx < LaunchPadBlock.MULTIBLOCK_SIZE; dx++) {
             for (int dz = 0; dz < LaunchPadBlock.MULTIBLOCK_SIZE; dz++) {
                 BlockPos pos = pad.offset(dx, 0, dz);
-                if (this.level().getBlockState(pos).is(MachinesBlock.LAUNCH_PAD.get())) {
+                BlockState state = this.level().getBlockState(pos);
+                if (LaunchPadBlock.isPadState(state)) {
+                    if (state.is(MachinesBlock.TIER2_LAUNCH_PAD.get())) {
+                        advancedPads++;
+                    } else {
+                        normalPads++;
+                    }
+                    if (this.level() instanceof ServerLevel serverLevel) {
+                        // 发射台被拆下时产生方块碎屑与烟尘，而不是瞬间消失。
+                        serverLevel.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, state),
+                                pos.getX() + 0.5D, pos.getY() + 0.35D, pos.getZ() + 0.5D,
+                                14, 0.32D, 0.12D, 0.32D, 0.06D);
+                        serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE,
+                                pos.getX() + 0.5D, pos.getY() + 0.25D, pos.getZ() + 0.5D,
+                                2, 0.22D, 0.08D, 0.22D, 0.01D);
+                        serverLevel.levelEvent(2001, pos, Block.getId(state));
+                    }
                     this.level().setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
-                    destroyed++;
                 }
             }
         }
         this.launchPadPos = null;
 
-        if (destroyed > 0) {
-            ItemStack pads = new ItemStack(MachinesBlock.LAUNCH_PAD_ITEM.get(), destroyed);
-            ItemStack leftover = this.cargo.addItem(pads);
-            if (!leftover.isEmpty() && this.level() instanceof ServerLevel serverLevel) {
-                Block.popResource(serverLevel, this.blockPosition(), leftover);
-            }
+        this.addPadLoot(MachinesBlock.LAUNCH_PAD_ITEM.get(), normalPads);
+        this.addPadLoot(MachinesBlock.TIER2_LAUNCH_PAD_ITEM.get(), advancedPads);
+    }
+
+    /** 把拆下的平台放进储物舱；放不下时掉落在火箭附近。 */
+    private void addPadLoot(Item item, int count) {
+        if (count <= 0) {
+            return;
+        }
+        ItemStack leftover = this.cargo.addItem(new ItemStack(item, count));
+        if (!leftover.isEmpty() && this.level() instanceof ServerLevel serverLevel) {
+            Block.popResource(serverLevel, this.blockPosition(), leftover);
         }
     }
 
@@ -374,6 +545,9 @@ public class RocketEntity extends Entity {
 
     /** 拆除/收回时返回对应等级的火箭物品。 */
     public Item getDropItem() {
+        if (this.getTier() >= RocketDestinations.TIER_4) {
+            return MachinesBlock.TIER4_ROCKET_ITEM.get();
+        }
         if (this.getTier() >= RocketDestinations.TIER_3) {
             return MachinesBlock.TIER3_ROCKET_ITEM.get();
         }
@@ -385,6 +559,26 @@ public class RocketEntity extends Entity {
     /** 储物舱容器，供 GUI 使用。 */
     public SimpleContainer getCargo() {
         return this.cargo;
+    }
+
+    /** 燃料箱容器（1 格），供 GUI 与数据同步使用。 */
+    public SimpleContainer getFuelTank() {
+        return this.fuelTank;
+    }
+
+    /** 燃料箱同步数据：0 = 当前燃料，1 = 容量。 */
+    public ContainerData getFuelData() {
+        return this.fuelData;
+    }
+
+    /** 当前燃料量。创造模式下始终为满，不会消耗。 */
+    public int getFuel() {
+        return this.fuel;
+    }
+
+    /** 燃料箱容量。 */
+    public int getFuelCapacity() {
+        return FUEL_CAPACITY;
     }
 
     /** 把储物舱物品掉落在火箭位置。 */
@@ -400,11 +594,18 @@ public class RocketEntity extends Entity {
             }
         }
         this.cargo.clearContent();
+
+        ItemStack fuelStack = this.fuelTank.getItem(0);
+        if (!fuelStack.isEmpty()) {
+            Block.popResource(serverLevel, this.blockPosition(), fuelStack.copy());
+            this.fuelTank.setItem(0, ItemStack.EMPTY);
+        }
     }
     //endregion
     //region 生命周期
     @Override
     public void tick() {
+        this.zRotO = this.getZRot();
         super.tick();
 
         if (this.level().isClientSide()) {
@@ -440,21 +641,6 @@ public class RocketEntity extends Entity {
         int timer = this.getTimer() - 1;
         this.setTimer(timer);
 
-        if (this.level() instanceof ServerLevel serverLevel) {
-            // 发动机从倒计时第一 tick 就开始排气：四个喷口同时向外喷烟。
-            for (int i = 0; i < 4; i++) {
-                double angle = Math.PI * 0.5D * i + this.tickCount * 0.07D;
-                double dx = Math.cos(angle) * COUNTDOWN_SMOKE_RADIUS;
-                double dz = Math.sin(angle) * COUNTDOWN_SMOKE_RADIUS;
-                serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE,
-                        this.getX() + dx, this.getY() + 0.12D, this.getZ() + dz,
-                        2, 0.18D, 0.08D, 0.18D, 0.012D);
-                serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE,
-                        this.getX() + dx * 0.72D, this.getY() + 0.08D, this.getZ() + dz * 0.72D,
-                        1, 0.12D, 0.04D, 0.12D, 0.008D);
-            }
-        }
-
         if (timer > 0 && timer % 20 == 0) {
             this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                     SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.NEUTRAL,
@@ -462,7 +648,7 @@ public class RocketEntity extends Entity {
         }
 
         if (timer <= 0) {
-            // 起飞瞬间才拆掉 2x2 发射平台并收进储物舱：
+            // 起飞瞬间才拆掉 3x3 发射平台并收进储物舱：
             // 倒计时期间火箭必须仍然立在平台上。
             BlockPos pad = this.launchPadPos;
             if (pad != null) {
@@ -471,8 +657,8 @@ public class RocketEntity extends Entity {
 
             this.setState(STATE_ASCENT);
             this.flightTicks = 0;
-            this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.NEUTRAL, 4.0F, 0.6F);
+            // 上升阶段使用原版碰撞移动，才能检测俯冲撞地与坠毁。
+            this.noPhysics = false;
             for (Entity passenger : this.getPassengers()) {
                 if (passenger instanceof Player player) {
                     player.displayClientMessage(
@@ -483,38 +669,95 @@ public class RocketEntity extends Entity {
     }
 
     /**
-     * 上升阶段（服务端权威）。
+     * 上升阶段（服务端权威，自由飞行）。
      * <p>
-     * 位置完全由 {@link #ascentY(int)} 决定：不调用 {@code move}，不会被方块碰撞打断，
-     * 也不依赖速度累加，保证在当前等级对应的上升时长后精确到达轨道高度。
+     * 火箭沿当前机头方向以该等级对应的速度前进，不再用脚本锁死竖直位置：
+     * 玩家可以 360° 自由转向、平飞或俯冲。机头朝上即可爬升，到达轨道高度
+     * 后自动进入轨道；高速俯冲撞地会坠毁爆炸，轻触地面则安全着陆。
      * <p>
-     * 同时把进度写入同步数据，客户端会用同一公式自行推进（见 {@link #clientTick()}），
-     * 这样客户端不会再被服务端位置包反复插值，从而消除上下抖动。
+     * 位置由服务端直接推进，客户端只接收 (x,y,z) 并做原版插值；
+     * 不再在客户端强行修正高度，也不再使用会与发射平台/建筑互相卡住的碰撞移动。
      */
     private void ascentTick() {
         this.flightTicks++;
         this.setTimer(this.flightTicks);
 
-        this.setDeltaMovement(Vec3.ZERO);
-        this.setPos(this.getX(), this.ascentY(this.flightTicks), this.getZ());
+        // 机头方向：局部 +Y 经俯仰/偏航/滚转旋转后得到世界方向。
+        Vector3f nose = new Vector3f(0.0F, 1.0F, 0.0F)
+                .rotate(this.getOrientation(1.0F));
 
-        if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ParticleTypes.FLAME,
-                    this.getX(), this.getY() + 0.1D, this.getZ(),
-                    6, 0.18D, 0.1D, 0.18D, 0.02D);
-            serverLevel.sendParticles(ParticleTypes.CLOUD,
-                    this.getX(), this.getY() + 0.05D, this.getZ(),
-                    4, 0.22D, 0.1D, 0.22D, 0.03D);
+        double speedPerTick = RocketFlightProfile.ascentSpeed(this.getTier()) / 20.0D;
+        Vec3 step = new Vec3(
+                nose.x * speedPerTick,
+                nose.y * speedPerTick,
+                nose.z * speedPerTick);
+
+        // 用 setPos 直接推进：火箭起飞点通常被发射平台/建筑包围，
+        // 原版 move() 的实体碰撞会把 6 格高的箭体卡在平台上，导致“原地不动”。
+        // 这里只在下落时检查前方是否有地形，用于着陆/坠毁判定。
+        AABB swept = this.getBoundingBox().expandTowards(step);
+        boolean blocked = false;
+        for (var shape : this.level().getBlockCollisions(this, swept)) {
+            if (!shape.isEmpty()) {
+                blocked = true;
+                break;
+            }
         }
 
-        if (this.flightTicks % 30 == 0) {
-            this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.NEUTRAL, 3.0F, 0.7F);
+        if (step.y < 0.0D && blocked) {
+            if (step.y < -CRASH_MIN_DOWN_SPEED) {
+                this.crash();
+            } else {
+                this.land();
+            }
+            return;
         }
 
-        if (this.flightTicks >= this.getAscentTicks()) {
+        this.setPos(this.getX() + step.x, this.getY() + step.y, this.getZ() + step.z);
+        // 强制每 tick 同步位置：高速飞行时客户端需要连续的位置包。
+        this.hasImpulse = true;
+
+        // 到达轨道高度：进入轨道。
+        if (this.getY() >= this.orbitY()) {
+            this.setPos(this.getX(), this.orbitY(), this.getZ());
             this.enterOrbit();
         }
+    }
+
+    /**
+     * 高速俯冲坠毁：产生原版 TNT 10 倍威力的爆炸与浓烟，火箭本体销毁，
+     * 乘客会被爆炸伤害。储物舱物品先掉落在坠毁点，避免物资直接消失。
+     */
+    private void crash() {
+        if (!(this.level() instanceof ServerLevel serverLevel)) {
+            this.discard();
+            return;
+        }
+
+        double x = this.getX();
+        double y = this.getY();
+        double z = this.getZ();
+
+        this.dropCargo();
+
+        for (Entity passenger : this.getPassengers()) {
+            if (passenger instanceof ServerPlayer player) {
+                player.displayClientMessage(
+                        Component.translatable("message.newgc.rocket.crashed"), false);
+            }
+        }
+
+        // 先做一次不破坏方块的爆炸：伤害/击退/音效立即生效，不会卡主线程。
+        serverLevel.explode(this, x, y + 1.0D, z,
+                CRASH_EXPLOSION_POWER, Level.ExplosionInteraction.NONE);
+        // 弹坑分帧生成，避免 40 点威力爆炸在同一 tick 内破坏大量方块造成卡顿。
+        CrashCraterManager.enqueue(serverLevel, x, y, z, CrashCraterManager.CRATER_RADIUS);
+        serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE,
+                x, y + 2.0D, z, 60, 3.0D, 1.5D, 3.0D, 0.03D);
+        serverLevel.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                x, y + 2.5D, z, 40, 2.5D, 1.0D, 2.5D, 0.02D);
+
+        this.discard();
     }
 
     /**
@@ -524,10 +767,16 @@ public class RocketEntity extends Entity {
         this.setState(STATE_ORBIT);
         this.flightTicks = 0;
         boolean hasDestination = this.hasDestination();
-        this.setTimer(hasDestination ? 0 : NO_TARGET_GRACE_TICKS);
+        boolean hasOtherDestination = this.hasOtherDestination();
+        // 本星球降落始终可选；只有完全没有其他天体目标时才保留漂流倒计时。
+        this.setTimer(hasOtherDestination ? 0 : NO_TARGET_GRACE_TICKS);
         this.setDeltaMovement(Vec3.ZERO);
         this.setPos(this.getX(), this.orbitY(), this.getZ());
         this.noPhysics = true;
+
+        this.setXRot(0.0F);
+        this.setYRot(0.0F);
+        this.setZRot(0.0F);
 
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                 SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.NEUTRAL, 2.0F, 0.6F);
@@ -556,8 +805,8 @@ public class RocketEntity extends Entity {
         this.setDeltaMovement(Vec3.ZERO);
         this.setPos(this.getX(), this.orbitY(), this.getZ());
 
-        // 没有可用目标：星图会显示警告，倒计时结束后自动进入漂流。
-        if (!this.hasDestination()) {
+        // 没有其他天体目标：星图仍可选择本星球降落，倒计时结束后自动进入漂流。
+        if (!this.hasOtherDestination()) {
             int timer = this.getTimer();
             if (timer > 0) {
                 this.setTimer(timer - 1);
@@ -597,7 +846,7 @@ public class RocketEntity extends Entity {
      * @return 是否成功进入漂流
      */
     public boolean beginDrift() {
-        if (this.getState() != STATE_ORBIT || this.hasDestination()) {
+        if (this.getState() != STATE_ORBIT || this.hasOtherDestination()) {
             return false;
         }
         if (!(this.level() instanceof ServerLevel sourceLevel)) {
@@ -768,6 +1017,9 @@ public class RocketEntity extends Entity {
         this.setDeltaMovement(Vec3.ZERO);
         this.flightTicks = 0;
         this.noPhysics = false;
+        this.setXRot(0.0F);
+        this.setYRot(0.0F);
+        this.setZRot(0.0F);
         this.setState(STATE_IDLE);
 
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
@@ -775,51 +1027,262 @@ public class RocketEntity extends Entity {
     }
 
     /**
-     * 客户端只做少量本地粒子，保证在网络延迟下也能看到火焰。
+     * 客户端 tick：位置平滑预测 + 生成发射尾焰。
+     * <p>
+     * 服务端仍是唯一权威；客户端用同一套“机头方向 × 等级速度”预测位置，
+     * 每 tick 向服务端最新位置修正 20%，抵消网络抖动带来的偶发卡顿。
      */
     private void clientTick() {
         int state = this.getState();
-        // 上升阶段由客户端用与服务端相同的公式推进位置：每 tick 连续变化，
-        // 再由渲染器做帧间插值，避免服务端位置包反复插值造成的上下抖动。
-        if (state == STATE_ASCENT) {
-            int tick = this.getTimer();
-            if (tick > 0) {
-                this.setPos(this.getX(), this.ascentY(tick), this.getZ());
-            }
-        }
-
-        if (state != STATE_ASCENT && state != STATE_COUNTDOWN) {
-            return;
-        }
-
         if (state == STATE_COUNTDOWN) {
-            // 本地也生成一圈向外扩散的烟，避免网络延迟时看不到发动机预燃。
-            for (int i = 0; i < 4; i++) {
-                double angle = Math.PI * 0.5D * i + this.tickCount * 0.07D;
-                double dx = Math.cos(angle) * COUNTDOWN_SMOKE_RADIUS;
-                double dz = Math.sin(angle) * COUNTDOWN_SMOKE_RADIUS;
-                this.level().addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE,
-                        this.getX() + dx, this.getY() + 0.12D, this.getZ() + dz,
-                        dx * 0.045D, 0.018D, dz * 0.045D);
-            }
+            // 新一次发射：等待服务端第一个上升位置包，避免沿用上一次的旧位置。
+            this.hasServerPos = false;
         }
-
-        for (int i = 0; i < 2; i++) {
-            double dx = (this.random.nextDouble() - 0.5D) * 0.25D;
-            double dz = (this.random.nextDouble() - 0.5D) * 0.25D;
-            this.level().addParticle(
-                    state == STATE_ASCENT ? ParticleTypes.FLAME : ParticleTypes.SMOKE,
-                    this.getX() + dx, this.getY() + 0.1D, this.getZ() + dz,
-                    0.0D, state == STATE_ASCENT ? -0.05D : 0.02D, 0.0D);
+        if (state == STATE_ASCENT) {
+            this.predictAscent();
+        }
+        if (state == STATE_COUNTDOWN || state == STATE_ASCENT) {
+            this.spawnLaunchParticles();
         }
     }
 
     /**
-     * 上升阶段的位置完全由客户端推进，这里忽略服务端的插值位置，避免两种来源互相拉扯。
+     * 客户端位置预测。
+     * <p>
+     * 玩家坐在火箭上时，相机直接跟随火箭位置；如果只依赖每 tick 到达的服务端
+     * 位置包，网络抖动（延迟、乱序、丢包）会表现为横向飞行时偶尔一顿。
+     * 这里用与服务端相同的“机头方向 × 等级速度”在客户端继续推进，并每 tick
+     * 朝最近一次服务端位置修正 20%，既保持流畅，又不会与服务器长期偏离。
+     * <p>
+     * 预测撞地时停止下钻，等待服务端发送爆炸/销毁，避免客户端把火箭插进地面。
+     */
+    private void predictAscent() {
+        Vector3f nose = new Vector3f(0.0F, 1.0F, 0.0F)
+                .rotate(this.getOrientation(1.0F));
+        double speedPerTick = RocketFlightProfile.ascentSpeed(this.getTier()) / 20.0D;
+        double stepX = nose.x * speedPerTick;
+        double stepY = nose.y * speedPerTick;
+        double stepZ = nose.z * speedPerTick;
+
+        // 客户端预判：下落方向有地形时不再继续移动。
+        if (stepY < 0.0D) {
+            AABB swept = this.getBoundingBox().expandTowards(stepX, stepY, stepZ);
+            for (var shape : this.level().getBlockCollisions(this, swept)) {
+                if (!shape.isEmpty()) {
+                    return;
+                }
+            }
+        }
+
+        double px = this.getX() + stepX;
+        double py = this.getY() + stepY;
+        double pz = this.getZ() + stepZ;
+
+        if (this.hasServerPos) {
+            double dx = this.serverPosX - px;
+            double dy = this.serverPosY - py;
+            double dz = this.serverPosZ - pz;
+            double errorSq = dx * dx + dy * dy + dz * dz;
+            if (errorSq > SERVER_SNAP_DISTANCE_SQR) {
+                // 误差过大（传送/长时间卡顿）：直接吸附，避免慢慢飘回去。
+                px = this.serverPosX;
+                py = this.serverPosY;
+                pz = this.serverPosZ;
+            } else {
+                px += dx * SERVER_CORRECTION;
+                py += dy * SERVER_CORRECTION;
+                pz += dz * SERVER_CORRECTION;
+            }
+        }
+
+        this.setPos(px, py, pz);
+        // 预测后立即把乘客放到新位置，减少相机比火箭慢一 tick 的感觉。
+        for (Entity passenger : this.getPassengers()) {
+            this.positionRider(passenger);
+        }
+    }
+
+    /**
+     * 二至三阶的 GC 助推器模型是四个正方向喷口（±X / ±Z，半径 1 格），
+     * 不是四个斜角。四阶自定义模型则使用四个 45° 外置舱（半径 0.92，
+     * 喷口中心约 0.6505 格）。粒子必须跟随这些真实喷口，而不是固定斜角。
+     */
+    private static final double[][] TIER2_BOOSTER_NOZZLES = {
+            {1.0D, 0.0D}, {-1.0D, 0.0D},
+            {0.0D, 1.0D}, {0.0D, -1.0D}
+    };
+
+    private static final double[][] TIER4_BOOSTER_NOZZLES = {
+            {0.6505D, 0.6505D}, {-0.6505D, 0.6505D},
+            {-0.6505D, -0.6505D}, {0.6505D, -0.6505D}
+    };
+
+    /** 中央发动机喷口底部：一二三阶为 0.125，四阶为 0.0625。 */
+    private static final double CENTRAL_NOZZLE_Y = 0.125D;
+    private static final double TIER4_CENTRAL_NOZZLE_Y = 0.0625D;
+    /** 二至三阶助推器喷口底部：渲染偏移 1.0 + OBJ 底部 -0.375。 */
+    private static final double BOOSTER_NOZZLE_Y = 0.625D;
+    /** 四阶外置舱喷口底部：渲染偏移 0.0625 + 喷口起始 0.20。 */
+    private static final double TIER4_BOOSTER_NOZZLE_Y = 0.20D;
+
+    private boolean hasBoosters() {
+        return this.getTier() >= RocketDestinations.TIER_2;
+    }
+
+    private double centralNozzleY() {
+        return this.getTier() >= RocketDestinations.TIER_4
+                ? TIER4_CENTRAL_NOZZLE_Y : CENTRAL_NOZZLE_Y;
+    }
+
+    private double boosterNozzleY() {
+        return this.getTier() >= RocketDestinations.TIER_4
+                ? TIER4_BOOSTER_NOZZLE_Y : BOOSTER_NOZZLE_Y;
+    }
+
+    private double[][] boosterNozzles() {
+        return this.getTier() >= RocketDestinations.TIER_4
+                ? TIER4_BOOSTER_NOZZLES : TIER2_BOOSTER_NOZZLES;
+    }
+
+    /**
+     * 发射尾焰。完全按照 Galacticraft 的生成方式：
+     * <p>
+     * 只在客户端 tick 中生成，并以“上一 tick 的位置”作为基准。渲染器会在
+     * 上一 tick 与当前 tick 之间做插值，上升速度越快，两个位置的差距越大；
+     * 直接用当前 tick 坐标生成粒子，就会表现为粒子越来越高地飘到助推器上方。
+     */
+    private void spawnLaunchParticles() {
+        int state = this.getState();
+        if (state != STATE_COUNTDOWN && state != STATE_ASCENT) {
+            return;
+        }
+
+        boolean launched = state == STATE_ASCENT;
+        if (!launched) {
+            // 与 Galacticraft 一致：倒计时初期按剩余时间稀释粒子。
+            int particleChance = this.getTimer() >= 100 ? Math.abs(this.getTimer() / 100) : 1;
+            if (particleChance > 1 && this.random.nextInt(particleChance) != 0) {
+                return;
+            }
+        }
+
+        // xo/yo/zo 是上一个 tick 的位置，等价于 Galacticraft 的
+        // getX()/getY()/getZ() - getDeltaMovement()。
+        // 同时使用上一 tick 的朝向（partialTicks = 0）旋转喷口位置，
+        // 这样火箭俯仰/偏航/翻滚时尾焰仍会贴着真实喷口。
+        Quaternionf orientation = this.getOrientation(0.0F);
+        double x = this.xo;
+        double y = this.yo;
+        double z = this.zo;
+
+        Vector3f center = new Vector3f(0.0F, (float) this.centralNozzleY(), 0.0F)
+                .rotate(orientation);
+        this.spawnLaunchFlameAt(x + center.x, y + center.y, z + center.z,
+                launched, orientation);
+
+        if (!this.hasBoosters()) {
+            return;
+        }
+
+        for (double[] offset : this.boosterNozzles()) {
+            Vector3f nozzle = new Vector3f((float) offset[0],
+                    (float) this.boosterNozzleY(), (float) offset[1]).rotate(orientation);
+            this.spawnLaunchFlameAt(x + nozzle.x, y + nozzle.y, z + nozzle.z,
+                    launched, orientation);
+        }
+    }
+
+    /**
+     * 在单个喷口处生成与 Galacticraft 相同的火焰粒子簇。
+     * 局部偏移和喷流方向都随火箭姿态旋转。
+     */
+    private void spawnLaunchFlameAt(double x, double y, double z,
+                                    boolean launched, Quaternionf orientation) {
+        if (launched) {
+            Vector3f exhaust = new Vector3f(0.0F, -1.0F, 0.0F).rotate(orientation);
+            // LAUNCH_FLAME_LAUNCHED：8 个粒子，速度沿火箭轴向向下。
+            this.addLaunchFlame(ModParticleTypes.LAUNCH_FLAME_LAUNCHED.get(),
+                    x, y, z,
+                    0.4F - (float) (this.random.nextDouble() / 10.0D),
+                    0.4F - (float) (this.random.nextDouble() / 10.0D),
+                    exhaust, orientation);
+            this.addLaunchFlame(ModParticleTypes.LAUNCH_FLAME_LAUNCHED.get(),
+                    x, y, z,
+                    -0.4F + (float) (this.random.nextDouble() / 10.0D),
+                    0.4F - (float) (this.random.nextDouble() / 10.0D),
+                    exhaust, orientation);
+            this.addLaunchFlame(ModParticleTypes.LAUNCH_FLAME_LAUNCHED.get(),
+                    x, y, z,
+                    -0.4F + (float) (this.random.nextDouble() / 10.0D),
+                    -0.4F + (float) (this.random.nextDouble() / 10.0D),
+                    exhaust, orientation);
+            this.addLaunchFlame(ModParticleTypes.LAUNCH_FLAME_LAUNCHED.get(),
+                    x, y, z,
+                    0.4F - (float) (this.random.nextDouble() / 10.0D),
+                    -0.4F + (float) (this.random.nextDouble() / 10.0D),
+                    exhaust, orientation);
+            this.addLaunchFlame(ModParticleTypes.LAUNCH_FLAME_LAUNCHED.get(),
+                    x, y, z, 0.0F, 0.0F, exhaust, orientation);
+            this.addLaunchFlame(ModParticleTypes.LAUNCH_FLAME_LAUNCHED.get(),
+                    x, y, z, 0.4F, 0.0F, exhaust, orientation);
+            this.addLaunchFlame(ModParticleTypes.LAUNCH_FLAME_LAUNCHED.get(),
+                    x, y, z, 0.0F, 0.4F, exhaust, orientation);
+            this.addLaunchFlame(ModParticleTypes.LAUNCH_FLAME_LAUNCHED.get(),
+                    x, y, z, 0.0F, -0.4F, exhaust, orientation);
+        } else if (this.tickCount % 2 == 0) {
+            // LAUNCH_FLAME：4 个粒子，随机水平速度，和 Galacticraft 的点火阶段一致。
+            Vector3f velocity = new Vector3f(
+                    (float) (this.random.nextDouble() / 2.0D - 0.25D), 0.0F,
+                    (float) (this.random.nextDouble() / 2.0D - 0.25D)).rotate(orientation);
+            this.addLaunchFlame(ModParticleTypes.LAUNCH_FLAME.get(),
+                    x, y, z,
+                    0.4F - (float) (this.random.nextDouble() / 10.0D),
+                    0.4F - (float) (this.random.nextDouble() / 10.0D),
+                    velocity, orientation);
+            this.addLaunchFlame(ModParticleTypes.LAUNCH_FLAME.get(),
+                    x, y, z,
+                    -0.4F + (float) (this.random.nextDouble() / 10.0D),
+                    0.4F - (float) (this.random.nextDouble() / 10.0D),
+                    velocity, orientation);
+            this.addLaunchFlame(ModParticleTypes.LAUNCH_FLAME.get(),
+                    x, y, z,
+                    -0.4F + (float) (this.random.nextDouble() / 10.0D),
+                    -0.4F + (float) (this.random.nextDouble() / 10.0D),
+                    velocity, orientation);
+            this.addLaunchFlame(ModParticleTypes.LAUNCH_FLAME.get(),
+                    x, y, z,
+                    0.4F - (float) (this.random.nextDouble() / 10.0D),
+                    -0.4F + (float) (this.random.nextDouble() / 10.0D),
+                    velocity, orientation);
+        }
+    }
+
+    /**
+     * 按火箭局部坐标生成一个火焰粒子，再旋转到世界坐标。
+     */
+    private void addLaunchFlame(SimpleParticleType type, double x, double y, double z,
+                                float localX, float localZ,
+                                Vector3f velocity, Quaternionf orientation) {
+        Vector3f offset = new Vector3f(localX, 0.0F, localZ).rotate(orientation);
+        this.level().addParticle(type,
+                x + offset.x, y + offset.y, z + offset.z,
+                velocity.x, velocity.y, velocity.z);
+    }
+
+    /**
+     * 上升阶段接收服务端位置但不直接应用，交由 {@link #predictAscent()} 平滑推进；
+     * 其它状态（轨道、漂流、停靠）仍使用原版插值。
      */
     @Override
     public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
         if (this.level().isClientSide() && this.getState() == STATE_ASCENT) {
+            this.serverPosX = x;
+            this.serverPosY = y;
+            this.serverPosZ = z;
+            this.hasServerPos = true;
+            // 位置由客户端预测；旋转仍以服务端为准。
+            this.setYRot(yRot);
+            this.setXRot(xRot);
             return;
         }
         super.lerpTo(x, y, z, yRot, xRot, steps);
@@ -944,10 +1407,26 @@ public class RocketEntity extends Entity {
         }
     }
 
+    /**
+     * 下火箭时把玩家放到机身侧面，而不是沿用骑乘位置（火箭顶部）。
+     */
+    @Override
+    public @NotNull Vec3 getDismountLocationForPassenger(@NotNull LivingEntity passenger) {
+        float yaw = this.getYRot() * Mth.DEG_TO_RAD;
+        double side = 1.3D;
+        return new Vec3(
+                this.getX() + Math.cos(yaw) * side,
+                this.getY(),
+                this.getZ() + Math.sin(yaw) * side);
+    }
+
     @Override
     protected void positionRider(@NotNull Entity passenger, Entity.@NotNull MoveFunction moveFunction) {
-        // 让乘客坐在机身内部，与细长化的驾驶舱高度对应
-        moveFunction.accept(passenger, this.getX(), this.getY() + 2.3D, this.getZ());
+        // 乘客固定在火箭中心上方，不随俯仰/翻滚旋转。
+        // 之前用 getOrientation() 旋转座位偏移，火箭转向时乘客（以及第三人称相机）
+        // 会以 2.3 格为半径绕机身快速摆动，表现为剧烈抖动；固定偏移即可彻底消除。
+        moveFunction.accept(passenger,
+                this.getX(), this.getY() + 2.3D, this.getZ());
     }
 
     @Override
@@ -985,6 +1464,7 @@ public class RocketEntity extends Entity {
         tag.putInt("RocketTimer", this.getTimer());
         tag.putInt("FlightTicks", this.flightTicks);
         tag.putDouble("StartY", this.getStartY());
+        tag.putFloat("RocketRoll", this.getZRot());
         if (this.originDimension != null) {
             tag.putString("OriginDimension", this.originDimension.location().toString());
             tag.putDouble("OriginX", this.originX);
@@ -995,6 +1475,11 @@ public class RocketEntity extends Entity {
             tag.putLong("LaunchPad", this.launchPadPos.asLong());
         }
         ContainerHelper.saveAllItems(tag, this.cargo.getItems(), this.registryAccess());
+
+        tag.putInt("RocketFuel", this.fuel);
+        CompoundTag fuelTankTag = new CompoundTag();
+        ContainerHelper.saveAllItems(fuelTankTag, this.fuelTank.getItems(), this.registryAccess());
+        tag.put("FuelTank", fuelTankTag);
     }
 
     @Override
@@ -1005,6 +1490,8 @@ public class RocketEntity extends Entity {
         this.setTimer(tag.getInt("RocketTimer"));
         this.flightTicks = tag.getInt("FlightTicks");
         this.setStartY(tag.getDouble("StartY"));
+        this.setZRot(tag.getFloat("RocketRoll"));
+        this.zRotO = this.getZRot();
         if (tag.contains("OriginDimension")) {
             ResourceLocation originId = ResourceLocation.tryParse(tag.getString("OriginDimension"));
             if (originId != null) {
@@ -1018,6 +1505,15 @@ public class RocketEntity extends Entity {
             this.launchPadPos = BlockPos.of(tag.getLong("LaunchPad"));
         }
         ContainerHelper.loadAllItems(tag, this.cargo.getItems(), this.registryAccess());
+
+        if (tag.contains("FuelTank")) {
+            ContainerHelper.loadAllItems(tag.getCompound("FuelTank"),
+                    this.fuelTank.getItems(), this.registryAccess());
+        }
+        this.fuel = tag.contains("RocketFuel")
+                ? Mth.clamp(tag.getInt("RocketFuel"), 0, FUEL_CAPACITY)
+                : FUEL_CAPACITY;
+
         this.noPhysics = this.getState() == STATE_ASCENT
                 || this.getState() == STATE_ORBIT
                 || this.getState() == STATE_DRIFT;

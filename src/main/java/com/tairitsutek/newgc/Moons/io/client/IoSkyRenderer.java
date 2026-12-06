@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
+import com.tairitsutek.newgc.client.render.SmoothSkyAtmosphere;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.resources.ResourceLocation;
@@ -86,10 +87,21 @@ public class IoSkyRenderer {
         float skyRotFrac = dayFrac - 0.25f;
         float skyRotRad = skyRotFrac * 2.0f * (float) Math.PI;
 
+        // 地表有稀薄的硫化物大气，离开大气层后逐渐变成纯星空。
+        float spaceFade = spaceFade(mc);
+
         Matrix4fStack mvStack = RenderSystem.getModelViewStack();
         mvStack.pushMatrix();
         mvStack.mul(event.getModelViewMatrix());
         mvStack.rotateY((float) Math.toRadians(-90.0f));
+        RenderSystem.applyModelViewMatrix();
+
+        // 连续渐变的大气穹顶。使用逐顶点颜色而不是逐纬度带纯色，
+        // 因此地平线到天顶是平滑过渡，不会出现明显分层。
+        SmoothSkyAtmosphere.render(100.0f, (1.0f - spaceFade) * 0.9f,
+                0.62f, 0.55f, 0.36f,
+                0.02f, 0.02f, 0.04f,
+                2.2f);
 
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();
@@ -107,7 +119,7 @@ public class IoSkyRenderer {
         RenderSystem.applyModelViewMatrix();
 
         // 恒星背景
-        renderStars();
+        renderStars(spaceFade);
 
         // 太阳：初始位置 = 正午位置
         renderCelestialBody(SUN_TEXTURE, SUN_SIZE,
@@ -149,10 +161,12 @@ public class IoSkyRenderer {
         RenderSystem.defaultBlendFunc();
     }
 
-    /** 渲染恒星背景 */
-    private static void renderStars() {
+    /** 渲染恒星背景；大气层内恒星会被稀薄大气削弱。 */
+    private static void renderStars(float spaceFade) {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+
+        float brightnessScale = 0.2f + 0.8f * spaceFade;
 
         Tesselator starTess = Tesselator.getInstance();
         BufferBuilder starBuffer = starTess.begin(
@@ -174,7 +188,7 @@ public class IoSkyRenderer {
             Vector3f starRight = new Vector3f(1.0F, 0.0F, 0.0F).rotate(starRot).mul(size);
             Vector3f starUp    = new Vector3f(0.0F, 1.0F, 0.0F).rotate(starRot).mul(size);
 
-            float brightness = 0.18f + random.nextFloat() * 0.45f;
+            float brightness = (0.18f + random.nextFloat() * 0.45f) * brightnessScale;
 
             starBuffer.addVertex(starPos.x - starRight.x - starUp.x, starPos.y - starRight.y - starUp.y, starPos.z - starRight.z - starUp.z).setColor(brightness, brightness, brightness, 1.0f);
             starBuffer.addVertex(starPos.x + starRight.x - starUp.x, starPos.y + starRight.y - starUp.y, starPos.z + starRight.z - starUp.z).setColor(brightness, brightness, brightness, 1.0f);
@@ -183,6 +197,16 @@ public class IoSkyRenderer {
         }
 
         BufferUploader.drawWithShader(starBuffer.buildOrThrow());
+    }
+
+    /** 0 = 地表浓雾，1 = 已离开大气层。 */
+    private static float spaceFade(Minecraft mc) {
+        if (mc.player == null) {
+            return 0.0f;
+        }
+        float t = (float) Mth.clamp(
+                (mc.player.getY() - 120.0f) / 280.0f, 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
     }
 
     /** 渲染单个天体 */

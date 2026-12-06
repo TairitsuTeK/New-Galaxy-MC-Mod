@@ -2,13 +2,16 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "ICI",
+    "ISI",
     "CMC",
     "IRI"
   ],
   "key": {
     "I": {
       "item": "newgc:iron_plate"
+    },
+    "S": {
+      "item": "newgc:steel_plate"
     },
     "C": {
       "item": "newgc:copper_plate"

@@ -7,7 +7,11 @@
     "MixinEntityGravity",
     "MixinLivingEntityFallDamage"
   ],
-  "client": [],
+  "client": [
+    "MixinHumanoidModelRocketHold",
+    "MixinLevelRenderer",
+    "MixinParticleLight"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

@@ -29,6 +29,7 @@ public final class RocketDestinations {
     public static final int TIER_1 = 1;
     public static final int TIER_2 = 2;
     public static final int TIER_3 = 3;
+    public static final int TIER_4 = 4;
 
     private RocketDestinations() {
     }
@@ -77,6 +78,7 @@ public final class RocketDestinations {
                     moon(ModDimensions.GANYMEDE_LEVEL_KEY, "gui.newgc.moon.ganymede"),
                     moon(ModDimensions.CALLISTO_LEVEL_KEY, "gui.newgc.moon.callisto")),
             planet(ModDimensions.SATURN_LEVEL_KEY, "gui.newgc.planet.saturn", 279f,
+                    moon(ModDimensions.ENCELADUS_LEVEL_KEY, "gui.newgc.moon.enceladus"),
                     moon(ModDimensions.TITAN_LEVEL_KEY, "gui.newgc.moon.titan")),
             planet(ModDimensions.URANUS_LEVEL_KEY, "gui.newgc.planet.uranus", 394f,
                     moon(ModDimensions.TITANIA_LEVEL_KEY, "gui.newgc.moon.titania"),
@@ -255,15 +257,37 @@ public final class RocketDestinations {
 
     /** 火箭等级对应的名称翻译键。 */
     public static String tierNameKey(int tier) {
+        if (tier >= TIER_4) {
+            return "gui.newgc.rocket.tier4";
+        }
         if (tier >= TIER_3) {
             return "gui.newgc.rocket.tier3";
         }
         return tier >= TIER_2 ? "gui.newgc.rocket.tier2" : "gui.newgc.rocket.tier1";
     }
 
+    /**
+     * 当前天体是否允许“本星球再次降落”。
+     * <p>
+     * 即使一阶火箭没有任何其他天体目标，也始终可以返回当前天体地表；
+     * 这不会改变 {@link #allowedTargets(ResourceKey, int)} 的卫星链航线规则。
+     */
+    public static boolean canLandOnCurrent(ResourceKey<Level> from) {
+        return from != null && locate(from) != null;
+    }
+
+    /** 是否有除“本星球”以外的目标；用于漂流提示。 */
+    public static boolean hasAnyOtherTarget(ResourceKey<Level> from, int tier) {
+        return !allowedTargets(from, tier).isEmpty();
+    }
+
     public static boolean canReach(ResourceKey<Level> target, ResourceKey<Level> from, int tier) {
         if (target == null) {
             return false;
+        }
+        // 允许从轨道重新降落到当前星球；服务端仍会重新计算安全落点。
+        if (target.equals(from) && canLandOnCurrent(from)) {
+            return true;
         }
         for (Target allowed : allowedTargets(from, tier)) {
             if (allowed.dimension().equals(target)) {
@@ -275,9 +299,14 @@ public final class RocketDestinations {
 
     /** 当前天体可前往目标的本地化名称，用于星图提示与服务端回执。 */
     public static List<String> targetNames(ResourceKey<Level> from, int tier) {
-        return allowedTargets(from, tier).stream()
+        List<String> names = new java.util.ArrayList<>();
+        if (canLandOnCurrent(from)) {
+            names.add(currentBodyTargetName());
+        }
+        names.addAll(allowedTargets(from, tier).stream()
                 .map(target -> Component.translatable(target.nameKey()).getString())
-                .toList();
+                .toList());
+        return List.copyOf(names);
     }
 
     public static String targetSummary(ResourceKey<Level> from, int tier) {
@@ -287,18 +316,24 @@ public final class RocketDestinations {
 
     /** 服务端消息使用：保留 Component 参数，客户端会按自己的语言解析目标名称。 */
     public static Component targetSummaryComponent(ResourceKey<Level> from, int tier) {
-        List<Target> targets = allowedTargets(from, tier);
-        if (targets.isEmpty()) {
-            return Component.literal("—");
-        }
         MutableComponent summary = Component.empty();
-        for (int i = 0; i < targets.size(); i++) {
-            if (i > 0) {
+        boolean first = true;
+        if (canLandOnCurrent(from)) {
+            summary.append(Component.translatable("gui.newgc.star_map.current_body"));
+            first = false;
+        }
+        for (Target target : allowedTargets(from, tier)) {
+            if (!first) {
                 summary.append(Component.literal(" / "));
             }
-            summary.append(Component.translatable(targets.get(i).nameKey()));
+            summary.append(Component.translatable(target.nameKey()));
+            first = false;
         }
-        return summary;
+        return first ? Component.literal("—") : summary;
+    }
+
+    private static String currentBodyTargetName() {
+        return Component.translatable("gui.newgc.star_map.current_body").getString();
     }
 
     public static Component nameComponent(ResourceKey<Level> dimension) {
@@ -348,7 +383,11 @@ public final class RocketDestinations {
         return locate(dimension) != null;
     }
 
+    /**
+     * 是否有可实际选择的目标。除了卫星链目标外，始终包含“本星球降落”，
+     * 因此从任何有效天体发射都不会再被误判为无目标。
+     */
     public static boolean hasAnyTarget(ResourceKey<Level> from, int tier) {
-        return !allowedTargets(from, tier).isEmpty();
+        return canLandOnCurrent(from) || hasAnyOtherTarget(from, tier);
     }
 }

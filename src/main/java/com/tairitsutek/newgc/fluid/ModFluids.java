@@ -2,7 +2,6 @@ package com.tairitsutek.newgc.fluid;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.Blocks;
@@ -32,9 +31,6 @@ public class ModFluids {
 
     public static final DeferredRegister.Items ITEMS =
             DeferredRegister.createItems(NewGalaxyMain.MODID);
-
-    public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
-            DeferredRegister.create(Registries.CREATIVE_MODE_TAB, NewGalaxyMain.MODID);
 
     // ==================== FluidType ====================
     public static final DeferredHolder<FluidType, FluidType> ACID_RAIN_TYPE =
@@ -80,21 +76,10 @@ public class ModFluids {
         ).block(ACID_RAIN_BLOCK).bucket(ACID_RAIN_BUCKET);
     }
 
-    // ==================== Creative Tab ==================
-    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> LIQUID_TAB =
-            CREATIVE_MODE_TABS.register("liquid_tab", () -> CreativeModeTab.builder()
-                    .title(Component.translatable("itemGroup.newgc.liquids"))
-                    .icon(() -> new ItemStack(ACID_RAIN_BUCKET.get()))
-                    .displayItems((parameters, output) -> {
-                        output.accept(ACID_RAIN_BUCKET.get());
-                    })
-                    .build());
-
     public static void register(IEventBus modEventBus) {
         FLUID_TYPES.register(modEventBus);
         FLUIDS.register(modEventBus);
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
-        CREATIVE_MODE_TABS.register(modEventBus);
     }
 }

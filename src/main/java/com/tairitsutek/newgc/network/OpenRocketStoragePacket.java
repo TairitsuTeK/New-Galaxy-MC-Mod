@@ -39,7 +39,8 @@ public record OpenRocketStoragePacket() implements CustomPacketPayload {
                 return;
             }
             player.openMenu(new SimpleMenuProvider(
-                    (id, inv, p) -> new RocketStorageMenu(id, inv, rocket.getCargo()),
+                    (id, inv, p) -> new RocketStorageMenu(id, inv,
+                            rocket.getCargo(), rocket.getFuelTank(), rocket.getFuelData()),
                     Component.translatable("menu.newgc.rocket_storage")));
         });
     }

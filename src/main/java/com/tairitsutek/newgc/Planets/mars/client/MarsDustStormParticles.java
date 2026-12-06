@@ -2,6 +2,7 @@ package com.tairitsutek.newgc.Planets.mars.client;
 
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
+import com.tairitsutek.newgc.client.HighAltitudeSky;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -37,12 +38,25 @@ public class MarsDustStormParticles {
 
     private static final int TICK_INTERVAL = 3;
 
+    /** 预构造火星沙尘配色，避免每颗粒子都新建 BlockParticleOption。 */
+    private static final BlockParticleOption ORANGE_DUST =
+            new BlockParticleOption(ParticleTypes.FALLING_DUST,
+                    Blocks.ORANGE_CONCRETE.defaultBlockState());
+    private static final BlockParticleOption YELLOW_DUST =
+            new BlockParticleOption(ParticleTypes.FALLING_DUST,
+                    Blocks.YELLOW_CONCRETE.defaultBlockState());
+    private static final BlockParticleOption BROWN_DUST =
+            new BlockParticleOption(ParticleTypes.FALLING_DUST,
+                    Blocks.BROWN_CONCRETE.defaultBlockState());
+
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         Player player = event.getEntity();
         if (!player.level().isClientSide()) return;
         if (!player.level().dimension().equals(ModDimensions.MARS_LEVEL_KEY)) return;
         if (!(player.level() instanceof ClientLevel level)) return;
+        // 脚下本星球贴图出现后，不再继续生成星球环境粒子。
+        if (HighAltitudeSky.shouldStopPlanetAmbientParticles()) return;
 
         if (level.getGameTime() % TICK_INTERVAL != 0) return;
 
@@ -88,20 +102,11 @@ public class MarsDustStormParticles {
 
             float roll = RNG.nextFloat();
             if (roll < 0.5f) {
-                level.addParticle(
-                        new BlockParticleOption(ParticleTypes.FALLING_DUST,
-                                Blocks.ORANGE_CONCRETE.defaultBlockState()),
-                        px, py, pz, vx, vy, vz);
+                level.addParticle(ORANGE_DUST, px, py, pz, vx, vy, vz);
             } else if (roll < 0.85f) {
-                level.addParticle(
-                        new BlockParticleOption(ParticleTypes.FALLING_DUST,
-                                Blocks.YELLOW_CONCRETE.defaultBlockState()),
-                        px, py, pz, vx, vy, vz);
+                level.addParticle(YELLOW_DUST, px, py, pz, vx, vy, vz);
             } else {
-                level.addParticle(
-                        new BlockParticleOption(ParticleTypes.FALLING_DUST,
-                                Blocks.BROWN_CONCRETE.defaultBlockState()),
-                        px, py, pz, vx, vy, vz);
+                level.addParticle(BROWN_DUST, px, py, pz, vx, vy, vz);
             }
 
             // 高强度时加一点 ASH 颗粒感

@@ -30,7 +30,10 @@ public final class PlanetGravity {
             Map.entry(ModDimensions.MARS_LEVEL_KEY, 0.38),
             Map.entry(ModDimensions.PHOBOS_LEVEL_KEY, 0.06),
             Map.entry(ModDimensions.DEIMOS_LEVEL_KEY, 0.04),
-            Map.entry(ModDimensions.JUPITER_LEVEL_KEY, 1.60),
+            // 木星是气态巨行星，现实中约 2.5g；但游戏里 1.6 倍重力会让跳跃高度
+            // 只有 0.69 格，连一格方块都上不去。改成 1.0 后跳跃高度约 1.10 格，
+            // 既能稳稳跳上一格，又明显比低重力卫星更难跳。
+            Map.entry(ModDimensions.JUPITER_LEVEL_KEY, 1.00),
             Map.entry(ModDimensions.IO_LEVEL_KEY, 0.183),
             Map.entry(ModDimensions.SATURN_LEVEL_KEY, 1.35),
             Map.entry(ModDimensions.URANUS_LEVEL_KEY, 0.70),
@@ -43,6 +46,7 @@ public final class PlanetGravity {
             Map.entry(ModDimensions.GANYMEDE_LEVEL_KEY, 0.15),
             Map.entry(ModDimensions.CALLISTO_LEVEL_KEY, 0.13),
             Map.entry(ModDimensions.TITAN_LEVEL_KEY, 0.14),
+            Map.entry(ModDimensions.ENCELADUS_LEVEL_KEY, 0.113),
             Map.entry(ModDimensions.TITANIA_LEVEL_KEY, 0.04),
             Map.entry(ModDimensions.OBERON_LEVEL_KEY, 0.04),
             Map.entry(ModDimensions.TRITON_LEVEL_KEY, 0.08),

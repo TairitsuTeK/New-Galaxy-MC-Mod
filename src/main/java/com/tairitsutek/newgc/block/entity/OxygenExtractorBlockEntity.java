@@ -2,8 +2,7 @@ package com.tairitsutek.newgc.block.entity;
 
 import com.tairitsutek.newgc.energy.ExternalEnergyStorage;
 import com.tairitsutek.newgc.energy.SimpleEnergyStorage;
-import com.tairitsutek.newgc.event.oxygen.ModAttachments;
-import com.tairitsutek.newgc.event.oxygen.OxygenData;
+import com.tairitsutek.newgc.event.oxygen.GearOxygen;
 import com.tairitsutek.newgc.item.ToolsItem;
 import com.tairitsutek.newgc.menu.OxygenExtractorMenu;
 import net.minecraft.core.BlockPos;
@@ -181,19 +180,20 @@ public class OxygenExtractorBlockEntity extends BlockEntity implements MenuProvi
             }
         }
 
-        // 给玩家
+        // 给玩家装备栏中的氧气罐补充
         if (!hasTank && oxygenBuffer > 0) {
             AABB area = new AABB(worldPosition).inflate(PLAYER_RADIUS);
             List<ServerPlayer> players = serverLevel.getEntitiesOfClass(ServerPlayer.class, area);
             for (ServerPlayer player : players) {
                 if (oxygenBuffer <= 0) break;
-                OxygenData oxygenData = player.getData(ModAttachments.OXYGEN.get());
-                if (oxygenData.getTankMax() > 0 && oxygenData.getTankOxygen() < oxygenData.getTankMax()) {
-                    int space = oxygenData.getTankMax() - oxygenData.getTankOxygen();
+                int space = GearOxygen.remainingSpace(player);
+                if (space > 0) {
                     int give = Math.min(oxygenBuffer, space);
-                    oxygenData.setTankOxygen(oxygenData.getTankOxygen() + give);
-                    oxygenBuffer -= give;
-                    changed = true;
+                    int filled = GearOxygen.fill(player, give);
+                    oxygenBuffer -= filled;
+                    if (filled > 0) {
+                        changed = true;
+                    }
                 }
             }
         }

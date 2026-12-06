@@ -5,6 +5,7 @@ import com.tairitsutek.newgc.Planets.ModDimensions;
 import com.tairitsutek.newgc.entity.ModEntities;
 import com.tairitsutek.newgc.entity.RocketDestinations;
 import com.tairitsutek.newgc.entity.RocketEntity;
+import com.tairitsutek.newgc.space.LandingSpotFinder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
@@ -14,12 +15,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * 火箭轨道跃迁：玩家在星图中选择星球后，火箭连同玩家一起抵达目标维度地表。
@@ -95,13 +96,19 @@ public class RocketTeleportHandler {
             if (targetLevel == null) {
                 return;
             }
+            ServerLevel sourceLevel = (ServerLevel) player.level();
 
             int x = Mth.floor(player.getX());
             int z = Mth.floor(player.getZ());
-            // 未加载区块的 getHeight 会返回最低高度，先强制生成区块
-            targetLevel.getChunk(x >> 4, z >> 4);
-            int surface = targetLevel.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
-            BlockPos landing = findLandingSpot(targetLevel, x, surface, z);
+            // 必须落在陆地：液体表面（水、岩浆、酸雨）以及液体上方都会被跳过；
+            // 首选列没有陆地时，向周围 32 格寻找最近的安全陆地。
+            BlockPos landing = LandingSpotFinder.findLanding(
+                    targetLevel, x, z, RocketEntity.LANDING_CLEARANCE);
+            if (landing == null) {
+                player.displayClientMessage(Component.translatable(
+                        "message.newgc.landing.no_land"), true);
+                return;
+            }
 
             // 先备份储物舱，再销毁旧火箭
             NonNullList<ItemStack> contents = NonNullList.withSize(
@@ -109,9 +116,15 @@ public class RocketTeleportHandler {
             for (int i = 0; i < contents.size(); i++) {
                 contents.set(i, rocket.getCargo().getItem(i).copy());
             }
+            ItemStack fuelItem = rocket.getFuelTank().getItem(0).copy();
 
             player.stopRiding();
             rocket.discard();
+
+            // 清除源星球里没有乘客、仍停留在上升、轨道或漂流状态的遗留火箭，
+            // 避免完成跃迁后旧星球天空中还挂着一枚火箭实体。
+            // 目标星球不清理，避免误删其他玩家停靠在轨道上的火箭。
+            discardOrphanedRockets(sourceLevel, rocket.getUUID());
 
             double landingY = landing.getY();
             player.teleportTo(targetLevel,
@@ -128,6 +141,7 @@ public class RocketTeleportHandler {
             for (int i = 0; i < contents.size(); i++) {
                 arrival.getCargo().setItem(i, contents.get(i));
             }
+            arrival.getFuelTank().setItem(0, fuelItem);
             targetLevel.addFreshEntity(arrival);
             player.startRiding(arrival, true);
 
@@ -159,22 +173,36 @@ public class RocketTeleportHandler {
     }
 
     /**
-     * 在目标维度寻找一块能容纳火箭（6 格高）的落脚点。
+     * 清除关卡中遗留的无乘客飞行火箭。
+     * <p>
+     * 只处理上升、轨道、漂流三种状态；地面停靠（IDLE）的火箭和正在载人的
+     * 火箭不会被误删。完成跃迁时调用一次，确保旧星球不会留下悬空火箭。
      */
-    private static BlockPos findLandingSpot(ServerLevel level, int x, int surface, int z) {
-        int minY = level.getMinBuildHeight() + 1;
-        int maxY = level.getMaxBuildHeight() - 8;
-        int start = Mth.clamp(surface, minY, maxY);
-
-        for (int y = start; y < start + 40 && y <= maxY; y++) {
-            boolean clear = true;
-            for (int dy = 0; dy < RocketEntity.LANDING_CLEARANCE && clear; dy++) {
-                clear = level.isEmptyBlock(new BlockPos(x, y + dy, z));
+    private static void discardOrphanedRockets(ServerLevel level, @Nullable java.util.UUID keepId) {
+        java.util.List<RocketEntity> stale = new java.util.ArrayList<>();
+        for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+            if (!(entity instanceof RocketEntity rocket)) {
+                continue;
             }
-            if (clear) {
-                return new BlockPos(x, y, z);
+            if (keepId != null && keepId.equals(rocket.getUUID())) {
+                continue;
+            }
+            if (!rocket.getPassengers().isEmpty()) {
+                continue;
+            }
+            int state = rocket.getState();
+            boolean airborneState = state == RocketEntity.STATE_ASCENT
+                    || state == RocketEntity.STATE_ORBIT
+                    || state == RocketEntity.STATE_DRIFT;
+            // 即使状态因存档/异常变成 IDLE，建筑高度以上的无乘客火箭也应清掉。
+            boolean stuckAboveWorld = rocket.getY() > level.getMaxBuildHeight() + 32.0D;
+            if (airborneState || stuckAboveWorld) {
+                stale.add(rocket);
             }
         }
-        return new BlockPos(x, start, z);
+        for (RocketEntity rocket : stale) {
+            rocket.discard();
+        }
     }
+
 }

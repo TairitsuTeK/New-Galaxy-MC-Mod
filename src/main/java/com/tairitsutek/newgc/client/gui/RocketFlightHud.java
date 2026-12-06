@@ -16,10 +16,11 @@ import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import java.util.Locale;
 
 /**
- * 火箭上升段飞行进度与漂流状态 HUD。
+ * 火箭发射全程（倒计时 + 上升段）的竖直进度 HUD。
  * <p>
- * 竖直进度条从底部向顶部填充，玩家头像停在填充液面顶部；
- * 当进度到达顶部后，服务端会把火箭切换到轨道状态并发送打开星图的同步包。
+ * 进度条完全按照火箭在竖直方向上的实际位移实时填充：
+ * 倒计时阶段停在 0%，上升阶段随 Y 坐标上升，到轨道高度时为 100%。
+ * 玩家头像停在填充液面顶部。
  */
 @EventBusSubscriber(modid = NewGalaxyMain.MODID, value = Dist.CLIENT)
 public final class RocketFlightHud {
@@ -51,7 +52,8 @@ public final class RocketFlightHud {
             drawDriftHud(mc, event.getGuiGraphics(), rocket);
             return;
         }
-        if (rocket.getState() != RocketEntity.STATE_ASCENT) {
+        int state = rocket.getState();
+        if (state != RocketEntity.STATE_ASCENT && state != RocketEntity.STATE_COUNTDOWN) {
             return;
         }
 
@@ -61,8 +63,9 @@ public final class RocketFlightHud {
         int barTop = (screenH - barH) / 2;
         int barBottom = barTop + barH;
 
-        float progress = Mth.clamp(
-                rocket.getTimer() / (float) rocket.getAscentTicks(), 0.0F, 1.0F);
+        // 竖直位移进度：按渲染插值后的 Y 坐标逐帧计算，倒计时阶段为 0%。
+        float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        float progress = rocket.getFlightProgress(partialTick);
 
         // 半透明底板与刻度
         graphics.fill(BAR_X - 3, barTop - 3, BAR_X + BAR_W + 3, barBottom + 3, 0x50102030);
@@ -109,11 +112,28 @@ public final class RocketFlightHud {
                 Component.translatable("gui.newgc.rocket.flight_progress"),
                 textX, barTop - 2, COLOR_TEXT, true);
         graphics.drawString(mc.font,
-                Component.translatable("gui.newgc.rocket.ascent_stage"),
+                Component.translatable(state == RocketEntity.STATE_COUNTDOWN
+                        ? "gui.newgc.rocket.prelaunch_stage"
+                        : "gui.newgc.rocket.ascent_stage"),
                 textX, barTop + 12, COLOR_SUBTLE, false);
         graphics.drawString(mc.font,
                 Component.translatable("gui.newgc.rocket.tier_label", rocket.getTier()),
                 textX, barTop + 58, COLOR_SUBTLE, false);
+
+        // 转向后的实际水平偏移与姿态
+        String horizontal = String.format(Locale.ROOT, "%.1f",
+                rocket.getHorizontalDistanceFromLaunch());
+        graphics.drawString(mc.font,
+                Component.translatable("gui.newgc.rocket.horizontal_offset", horizontal),
+                textX, barTop + 72, COLOR_SUBTLE, false);
+
+        String pitch = String.format(Locale.ROOT, "%.0f", rocket.getXRot());
+        String yaw = String.format(Locale.ROOT, "%.0f", rocket.getYRot());
+        String roll = String.format(Locale.ROOT, "%.0f", rocket.getZRot());
+        graphics.drawString(mc.font,
+                Component.translatable("gui.newgc.rocket.attitude", pitch, yaw, roll),
+                textX, barTop + 84, COLOR_SUBTLE, false);
+
         String percent = Math.round(progress * 100.0F) + "%";
         graphics.drawString(mc.font, percent, textX, barTop + 30, COLOR_BAR_HIGH, true);
         graphics.drawString(mc.font,

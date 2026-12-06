@@ -9,10 +9,10 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
+import com.tairitsutek.newgc.client.render.VanillaSky;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -20,16 +20,15 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4fStack;
 
 /**
- * Venus has a thick, opaque atmosphere: no stars, a hazy orange dome and a
- * dim, broad sun. This replaces the dark {@code SkyType.NONE} background that
- * otherwise made Venus look like a Nether dimension.
+ * Venus has a thick, opaque atmosphere: no stars, a hazy yellow sky and a
+ * dim, broad sun. The sky is drawn exactly like the vanilla overworld sky
+ * (sky disc + FOG_SKY), only with Venus colours.
  */
 @EventBusSubscriber(modid = NewGalaxyMain.MODID, value = Dist.CLIENT)
 public final class VenusSkyRenderer {
 
     private static final ResourceLocation SUN_TEXTURE =
             ResourceLocation.fromNamespaceAndPath("minecraft", "textures/environment/sun.png");
-    private static final float SKY_RADIUS = 100.0f;
 
     private VenusSkyRenderer() {
     }
@@ -43,11 +42,24 @@ public final class VenusSkyRenderer {
 
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         float timeOfDay = mc.level.getTimeOfDay(partialTick);
+        float skyBrightness = VanillaSky.brightness(mc.level, partialTick);
+        float daylight = skyBrightness * skyBrightness * (3.0F - 2.0F * skyBrightness);
+        float skyLight = 0.15F + 0.85F * daylight;
 
         Matrix4fStack mvStack = RenderSystem.getModelViewStack();
         mvStack.pushMatrix();
         mvStack.mul(event.getModelViewMatrix());
         mvStack.rotateY((float) Math.toRadians(-90.0f));
+        RenderSystem.applyModelViewMatrix();
+
+        // 原版天空：金星浓密的硫酸云带来均匀的黄橙色大气，
+        // 靠近地平线由雾平滑过渡到更亮的黄白色。
+        VanillaSky.render(
+                0.78F * skyLight,
+                0.64F * skyLight,
+                0.30F * skyLight);
+
+        mvStack.pushMatrix();
         mvStack.rotateX((float) Math.toRadians(timeOfDay * 360.0f));
         RenderSystem.applyModelViewMatrix();
 
@@ -61,9 +73,9 @@ public final class VenusSkyRenderer {
                 GlStateManager.DestFactor.ZERO
         );
 
-        renderAtmosphere();
         renderSun();
 
+        mvStack.popMatrix();
         mvStack.popMatrix();
         RenderSystem.applyModelViewMatrix();
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -71,48 +83,6 @@ public final class VenusSkyRenderer {
         RenderSystem.depthMask(true);
         RenderSystem.disableBlend();
         RenderSystem.defaultBlendFunc();
-    }
-
-    private static void renderAtmosphere() {
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-
-        Tesselator tessellator = Tesselator.getInstance();
-        BufferBuilder buffer = tessellator.begin(
-                VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-
-        int latBands = 18;
-        int lonBands = 36;
-        for (int lat = 0; lat < latBands; lat++) {
-            float lat0 = (float) Math.toRadians(-90.0f + 180.0f * lat / latBands);
-            float lat1 = (float) Math.toRadians(-90.0f + 180.0f * (lat + 1) / latBands);
-            for (int lon = 0; lon < lonBands; lon++) {
-                float lon0 = (float) Math.toRadians(360.0f * lon / lonBands);
-                float lon1 = (float) Math.toRadians(360.0f * (lon + 1) / lonBands);
-
-                // Horizon: bright sulphur yellow. Zenith: dark brown haze.
-                float y = (lat0 + lat1) * 0.5f;
-                float t = Mth.clamp((y + (float) Math.PI * 0.5f) / (float) Math.PI, 0.0f, 1.0f);
-                float r = 0.96f - 0.50f * t;
-                float g = 0.65f - 0.42f * t;
-                float b = 0.24f - 0.19f * t;
-
-                addSphereVertex(buffer, lat0, lon0, r, g, b);
-                addSphereVertex(buffer, lat0, lon1, r, g, b);
-                addSphereVertex(buffer, lat1, lon1, r, g, b);
-                addSphereVertex(buffer, lat1, lon0, r, g, b);
-            }
-        }
-
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
-    }
-
-    private static void addSphereVertex(BufferBuilder buffer, float lat, float lon,
-                                       float r, float g, float b) {
-        float x = SKY_RADIUS * (float) Math.cos(lat) * (float) Math.cos(lon);
-        float y = SKY_RADIUS * (float) Math.sin(lat);
-        float z = SKY_RADIUS * (float) Math.cos(lat) * (float) Math.sin(lon);
-        buffer.addVertex(x, y, z).setColor(r, g, b, 1.0f);
     }
 
     private static void renderSun() {

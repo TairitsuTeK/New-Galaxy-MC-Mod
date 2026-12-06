@@ -13,19 +13,23 @@ public class IoSkyEffects extends DimensionSpecialEffects {
 
     @Override
     public @NotNull Vec3 getBrightnessDependentFogColor(@NotNull Vec3 fogColor, float brightness) {
-
         float t = Mth.clamp(brightness, 0f, 1f);
-        t = t * t * (3f - 2f * t);   // 平滑插值
+        t = t * t * (3f - 2f * t);
 
-        float r = 0.02f * t;
-        float g = 0.02f * t;
-        float b = 0.03f * t;
-        return new Vec3(r, g, b);
+        // 木卫一稀薄的硫化物大气：白天是淡黄灰色雾，夜晚接近黑色。
+        float dayR = 0.42f, dayG = 0.37f, dayB = 0.25f;
+        float nightR = 0.02f, nightG = 0.02f, nightB = 0.03f;
+
+        return new Vec3(
+                nightR + (dayR - nightR) * t,
+                nightG + (dayG - nightG) * t,
+                nightB + (dayB - nightB) * t
+        );
     }
 
     @Override
     public boolean isFoggyAt(int x, int z) {
-        return false;
+        return true;
     }
 
     @Override

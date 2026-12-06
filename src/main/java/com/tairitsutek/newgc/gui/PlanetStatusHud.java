@@ -4,6 +4,7 @@ import com.tairitsutek.newgc.NewGalaxyMain;
 import com.tairitsutek.newgc.Planets.ModDimensions;
 import com.tairitsutek.newgc.Planets.jupiter.client.JupiterStormClientCache;
 import com.tairitsutek.newgc.Planets.jupiter.server.JupiterStormManager;
+import com.tairitsutek.newgc.Planets.saturn.client.SaturnStormClientCache;
 import com.tairitsutek.newgc.Planets.mars.client.MarsDustStormClientCache;
 import com.tairitsutek.newgc.Planets.mars.client.MarsVolcanoClientCache;
 import com.tairitsutek.newgc.Planets.mars.network.MarsVolcanoDebugPayload;
@@ -82,11 +83,12 @@ public class PlanetStatusHud {
         }
 
         boolean inJupiter = mc.level.dimension().equals(ModDimensions.JUPITER_LEVEL_KEY);
+        boolean inSaturn  = mc.level.dimension().equals(ModDimensions.SATURN_LEVEL_KEY);
         boolean inMars    = mc.level.dimension().equals(ModDimensions.MARS_LEVEL_KEY);
         boolean inMercury = mc.level.dimension().equals(ModDimensions.MERCURY_LEVEL_KEY);
         boolean inIo      = mc.level.dimension().equals(ModDimensions.IO_LEVEL_KEY);
 
-        if (!inJupiter && !inMars && !inMercury && !inIo) {
+        if (!inJupiter && !inSaturn && !inMars && !inMercury && !inIo) {
             debugButtonsVisible = false;
             return;
         }
@@ -98,12 +100,14 @@ public class PlanetStatusHud {
         int y = MARGIN_TOP;
 
         int jupiterH = inJupiter ? CARD_3ROW : 0;
+        int saturnH = inSaturn ? CARD_3ROW : 0;
         int marsH = inMars ? CARD_3ROW * 2 : 0;
         int mercuryH = inMercury ? CARD_3ROW : 0;
         int ioH = inIo ? CARD_3ROW * 2 + CARD_GAP : 0;
 
-        int cardCount = (inJupiter ? 1 : 0) + (inMars ? 2 : 0) + (inMercury ? 1 : 0) + (inIo ? 2 : 0);
-        int totalH = HEADER_H + jupiterH + marsH + mercuryH + ioH
+        int cardCount = (inJupiter ? 1 : 0) + (inSaturn ? 1 : 0)
+                + (inMars ? 2 : 0) + (inMercury ? 1 : 0) + (inIo ? 2 : 0);
+        int totalH = HEADER_H + jupiterH + saturnH + marsH + mercuryH + ioH
                 + Math.max(0, cardCount - 1) * CARD_GAP
                 + PADDING + 2;
 
@@ -117,6 +121,7 @@ public class PlanetStatusHud {
         // --- 标题栏 ---
         String planetNameKey;
         if (inJupiter)      planetNameKey = "gui.newgc.planet.title.jupiter";
+        else if (inSaturn)  planetNameKey = "gui.newgc.planet.title.saturn";
         else if (inMars)    planetNameKey = "gui.newgc.planet.title.mars";
         else if (inMercury) planetNameKey = "gui.newgc.planet.title.mercury";
         else                planetNameKey = "gui.newgc.planet.title.io";
@@ -131,6 +136,7 @@ public class PlanetStatusHud {
 
         int cy = y + HEADER_H;
         if (inJupiter) cy = drawJupiterCard(g, mc, x, cy);
+        if (inSaturn) cy = drawSaturnCard(g, mc, x, cy);
         if (inMars) {
             cy = drawVolcanoCard(g, mc, x, cy);
             cy = drawDustStormCard(g, mc, x, cy);
@@ -170,6 +176,40 @@ public class PlanetStatusHud {
         int rightEdge = x + WIDTH - PADDING - 8;
 
         g.drawString(mc.font, Component.translatable("gui.newgc.card.jupiter_storm").getString(), tx, ty, TITLE, false);
+
+        String phaseName = Component.translatable("gui.newgc.jupiter.phase." + phase.name().toLowerCase()).getString();
+        int pW = mc.font.width(phaseName);
+        int pillPad = 4;
+        int pillX = rightEdge - pW - pillPad * 2;
+        int pillY = ty - 1;
+        g.fill(pillX, pillY, rightEdge, pillY + 10, 0x60000000 | (phaseColor & 0x00FFFFFF));
+        g.drawString(mc.font, phaseName, pillX + pillPad, ty, 0xFFFFFFFF, false);
+
+        ty += ROW_H;
+        drawRow(g, mc, tx, ty, rightEdge, Component.translatable("gui.newgc.label.phase_remain").getString(), formatTicks(remain), VALUE);
+        ty += ROW_H;
+        drawRow(g, mc, tx, ty, rightEdge, Component.translatable("gui.newgc.label.strength").getString(), String.format("%.2f", strength), VALUE);
+
+        drawStormBar(g, x + PADDING + 9, ty + ROW_H - 5, WIDTH - PADDING * 2 - 17 - 8, strength, phaseColor);
+        return y + CARD_3ROW + CARD_GAP;
+    }
+
+    // ================= 土星卡片 =================
+    private static int drawSaturnCard(GuiGraphics g, Minecraft mc, int x, int y) {
+        SaturnStormClientCache.Phase phase = SaturnStormClientCache.getPhase();
+        int phaseColor = PHASE_COLORS[phase.ordinal()];
+        float strength = SaturnStormClientCache.getStormStrength();
+        int remain = SaturnStormClientCache.getPhaseTimer();
+
+        g.fill(x + PADDING, y, x + WIDTH - PADDING, y + CARD_3ROW, BG_INNER);
+        g.fill(x + PADDING - 1, y, x + PADDING + 4, y + CARD_3ROW, 0x40FFFFFF & phaseColor | 0x40000000);
+        g.fill(x + PADDING, y, x + PADDING + 3, y + CARD_3ROW, phaseColor);
+
+        int tx = x + PADDING + 9;
+        int ty = y + PADDING;
+        int rightEdge = x + WIDTH - PADDING - 8;
+
+        g.drawString(mc.font, Component.translatable("gui.newgc.card.saturn_storm").getString(), tx, ty, TITLE, false);
 
         String phaseName = Component.translatable("gui.newgc.jupiter.phase." + phase.name().toLowerCase()).getString();
         int pW = mc.font.width(phaseName);
