@@ -252,7 +252,7 @@
    构建完成后，产物位于：
 
    ```
-   build/libs/newgc-1.0.8-alpha.jar
+   build/libs/newgc-1.0.8-alpha-neoforge-1.21.1.jar
    ```
 
    `build/libs` 目录下通常会有两个文件，**带 `-sources` 后缀的是源码包，不带后缀的才是可发布的模组 Jar**。

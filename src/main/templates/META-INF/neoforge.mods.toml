@@ -6,7 +6,13 @@ license = "${mod_license}"
 modId = "newgc"
 version = "${mod_version}"
 displayName = "${mod_name}"
-description = '''New Galaxy is a space exploration mod for Minecraft 1.21.1, adding planets, moons, rockets, oxygen, machines, and custom sky/weather systems.'''
+logoFile = "icon.png"
+authors = "TairitsuTeK"
+description = '''新星系 / New Galaxy
+
+以 Galacticraft 为灵感的空间探索模组：28 个维度、火箭与发射平台、氧气与重力、金属/合金/机器、能量网络、星图与自定义天空。
+
+Minecraft 1.21.1 · NeoForge 21.1.251+ · Java 21'''
 
 [[mixins]]
 config = "newgc.mixins.json"

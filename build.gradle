@@ -122,6 +122,10 @@ publishing {
     }
 }
 
+tasks.named('jar', Jar).configure {
+    archiveFileName = "${mod_id}-${mod_version}-neoforge-${minecraft_version}.jar"
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
