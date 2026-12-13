@@ -75,6 +75,7 @@ public class MoonSkyRenderer {
 
     @SubscribeEvent
     public static void onRenderSky(RenderLevelStageEvent event) {
+        if (com.tairitsutek.newgc.client.compat.ShaderCompat.shouldUseShaderSky()) return;
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
 
         Minecraft mc = Minecraft.getInstance();
@@ -109,7 +110,7 @@ public class MoonSkyRenderer {
         renderStars();
 
         // 2. 太阳
-        renderCelestialBody(SUN_TEXTURE, SUN_SIZE,
+        renderCelestialBody(com.tairitsutek.newgc.client.compat.ShaderCompat.sunTexture(SUN_TEXTURE), SUN_SIZE,
                 180.0f, 45.0f,
                 1.0f, 1.0f, 1.0f);
 

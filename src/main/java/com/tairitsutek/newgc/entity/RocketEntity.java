@@ -156,17 +156,6 @@ public class RocketEntity extends Entity {
     /** 上一 tick 的滚转角，用于渲染插值。 */
     private float zRotO;
 
-    // ===== 客户端预测（只用于视觉平滑，服务端仍是唯一权威）=====
-    /** 最近一次收到的服务端位置。 */
-    private double serverPosX;
-    private double serverPosY;
-    private double serverPosZ;
-    private boolean hasServerPos;
-    /** 与服务端位置误差超过该距离时直接吸附（8 格）。 */
-    private static final double SERVER_SNAP_DISTANCE_SQR = 64.0D;
-    /** 每 tick 向服务端位置修正的比例，越小越平滑但收敛越慢。 */
-    private static final double SERVER_CORRECTION = 0.20D;
-
     /** 储物舱：发射时收纳拆下的发射平台。 */
     private final SimpleContainer cargo = new SimpleContainer(CARGO_SIZE);
 
@@ -671,14 +660,17 @@ public class RocketEntity extends Entity {
     /**
      * 上升阶段（服务端权威，自由飞行）。
      * <p>
-     * 火箭沿当前机头方向以该等级对应的速度前进，不再用脚本锁死竖直位置：
-     * 玩家可以 360° 自由转向、平飞或俯冲。机头朝上即可爬升，到达轨道高度
-     * 后自动进入轨道；高速俯冲撞地会坠毁爆炸，轻触地面则安全着陆。
+     * 火箭沿当前机头方向前进，速度按 {@link RocketFlightProfile#ascentStep(int, int)}
+     * 的曲线从慢到快；玩家可以 360° 自由转向、平飞或俯冲。机头朝上即可爬升，
+     * 到达轨道高度后自动进入轨道；高速俯冲撞地会坠毁爆炸，轻触地面则安全着陆。
      * <p>
-     * 位置由服务端直接推进，客户端只接收 (x,y,z) 并做原版插值；
-     * 不再在客户端强行修正高度，也不再使用会与发射平台/建筑互相卡住的碰撞移动。
+     * 位置由服务端直接推进，客户端只接收 (x,y,z) 并使用原版实体插值；
+     * 不再做客户端位置预测，也不再使用会与发射平台/建筑互相卡住的碰撞移动。
      */
     private void ascentTick() {
+        // elapsed 是本 tick 之前的已飞 tick 数；先按它取加速曲线上的这一小段，
+        // 再递增，确保起飞第一 tick 也能获得一个很小的初始速度。
+        int elapsedTicks = this.flightTicks;
         this.flightTicks++;
         this.setTimer(this.flightTicks);
 
@@ -686,11 +678,11 @@ public class RocketEntity extends Entity {
         Vector3f nose = new Vector3f(0.0F, 1.0F, 0.0F)
                 .rotate(this.getOrientation(1.0F));
 
-        double speedPerTick = RocketFlightProfile.ascentSpeed(this.getTier()) / 20.0D;
+        double stepDistance = RocketFlightProfile.ascentStep(this.getTier(), elapsedTicks);
         Vec3 step = new Vec3(
-                nose.x * speedPerTick,
-                nose.y * speedPerTick,
-                nose.z * speedPerTick);
+                nose.x * stepDistance,
+                nose.y * stepDistance,
+                nose.z * stepDistance);
 
         // 用 setPos 直接推进：火箭起飞点通常被发射平台/建筑包围，
         // 原版 move() 的实体碰撞会把 6 格高的箭体卡在平台上，导致“原地不动”。
@@ -1027,78 +1019,18 @@ public class RocketEntity extends Entity {
     }
 
     /**
-     * 客户端 tick：位置平滑预测 + 生成发射尾焰。
+     * 客户端 tick：生成发射尾焰。
      * <p>
-     * 服务端仍是唯一权威；客户端用同一套“机头方向 × 等级速度”预测位置，
-     * 每 tick 向服务端最新位置修正 20%，抵消网络抖动带来的偶发卡顿。
+     * 上升位置完全由服务端位置包驱动，并使用原版实体插值渲染。之前客户端
+     * 每 tick 预测一次、再向服务端位置修正 20% 的写法会让预测始终落后一个
+     * 网络延迟：误差累积到 8 格后突然吸附，表现为剧烈抖动和一顿一顿的飞行。
+     * 现在服务端已是 20 tick/s 连续发包，直接交给原版插值即可平滑跟随，
+     * 同时乘客和相机的步调与服务端完全一致。
      */
     private void clientTick() {
         int state = this.getState();
-        if (state == STATE_COUNTDOWN) {
-            // 新一次发射：等待服务端第一个上升位置包，避免沿用上一次的旧位置。
-            this.hasServerPos = false;
-        }
-        if (state == STATE_ASCENT) {
-            this.predictAscent();
-        }
         if (state == STATE_COUNTDOWN || state == STATE_ASCENT) {
             this.spawnLaunchParticles();
-        }
-    }
-
-    /**
-     * 客户端位置预测。
-     * <p>
-     * 玩家坐在火箭上时，相机直接跟随火箭位置；如果只依赖每 tick 到达的服务端
-     * 位置包，网络抖动（延迟、乱序、丢包）会表现为横向飞行时偶尔一顿。
-     * 这里用与服务端相同的“机头方向 × 等级速度”在客户端继续推进，并每 tick
-     * 朝最近一次服务端位置修正 20%，既保持流畅，又不会与服务器长期偏离。
-     * <p>
-     * 预测撞地时停止下钻，等待服务端发送爆炸/销毁，避免客户端把火箭插进地面。
-     */
-    private void predictAscent() {
-        Vector3f nose = new Vector3f(0.0F, 1.0F, 0.0F)
-                .rotate(this.getOrientation(1.0F));
-        double speedPerTick = RocketFlightProfile.ascentSpeed(this.getTier()) / 20.0D;
-        double stepX = nose.x * speedPerTick;
-        double stepY = nose.y * speedPerTick;
-        double stepZ = nose.z * speedPerTick;
-
-        // 客户端预判：下落方向有地形时不再继续移动。
-        if (stepY < 0.0D) {
-            AABB swept = this.getBoundingBox().expandTowards(stepX, stepY, stepZ);
-            for (var shape : this.level().getBlockCollisions(this, swept)) {
-                if (!shape.isEmpty()) {
-                    return;
-                }
-            }
-        }
-
-        double px = this.getX() + stepX;
-        double py = this.getY() + stepY;
-        double pz = this.getZ() + stepZ;
-
-        if (this.hasServerPos) {
-            double dx = this.serverPosX - px;
-            double dy = this.serverPosY - py;
-            double dz = this.serverPosZ - pz;
-            double errorSq = dx * dx + dy * dy + dz * dz;
-            if (errorSq > SERVER_SNAP_DISTANCE_SQR) {
-                // 误差过大（传送/长时间卡顿）：直接吸附，避免慢慢飘回去。
-                px = this.serverPosX;
-                py = this.serverPosY;
-                pz = this.serverPosZ;
-            } else {
-                px += dx * SERVER_CORRECTION;
-                py += dy * SERVER_CORRECTION;
-                pz += dz * SERVER_CORRECTION;
-            }
-        }
-
-        this.setPos(px, py, pz);
-        // 预测后立即把乘客放到新位置，减少相机比火箭慢一 tick 的感觉。
-        for (Entity passenger : this.getPassengers()) {
-            this.positionRider(passenger);
         }
     }
 
@@ -1269,24 +1201,6 @@ public class RocketEntity extends Entity {
                 velocity.x, velocity.y, velocity.z);
     }
 
-    /**
-     * 上升阶段接收服务端位置但不直接应用，交由 {@link #predictAscent()} 平滑推进；
-     * 其它状态（轨道、漂流、停靠）仍使用原版插值。
-     */
-    @Override
-    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
-        if (this.level().isClientSide() && this.getState() == STATE_ASCENT) {
-            this.serverPosX = x;
-            this.serverPosY = y;
-            this.serverPosZ = z;
-            this.hasServerPos = true;
-            // 位置由客户端预测；旋转仍以服务端为准。
-            this.setYRot(yRot);
-            this.setXRot(xRot);
-            return;
-        }
-        super.lerpTo(x, y, z, yRot, xRot, steps);
-    }
     //endregion
     //region 交互与骑乘
     @Override

@@ -61,6 +61,7 @@ public final class TitanSky {
 
     @SubscribeEvent
     public static void onRenderSky(RenderLevelStageEvent event) {
+        if (com.tairitsutek.newgc.client.compat.ShaderCompat.shouldUseShaderSky()) return;
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
 
         Minecraft mc = Minecraft.getInstance();
@@ -146,7 +147,7 @@ public final class TitanSky {
         float size = sizeFromAngular(angularDegrees);
 
         RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        RenderSystem.setShaderTexture(0, SUN_TEXTURE);
+        RenderSystem.setShaderTexture(0, com.tairitsutek.newgc.client.compat.ShaderCompat.sunTexture(SUN_TEXTURE));
         RenderSystem.setShaderColor(1.0f, 0.82f, 0.58f, alpha);
 
         Tesselator tessellator = Tesselator.getInstance();

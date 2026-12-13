@@ -40,3 +40,6 @@ local.properties
 # Local reference source (not committed)
 /galacticraft/
 
+# Local third-party shader packs (license does not allow redistribution)
+/shaders/
+

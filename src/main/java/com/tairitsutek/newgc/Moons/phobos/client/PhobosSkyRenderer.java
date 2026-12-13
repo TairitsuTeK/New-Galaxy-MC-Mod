@@ -69,6 +69,7 @@ public class PhobosSkyRenderer {
 
     @SubscribeEvent
     public static void onRenderSky(RenderLevelStageEvent event) {
+        if (com.tairitsutek.newgc.client.compat.ShaderCompat.shouldUseShaderSky()) return;
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
 
         Minecraft mc = Minecraft.getInstance();
@@ -112,7 +113,7 @@ public class PhobosSkyRenderer {
         renderStars();
 
         // 太阳：初始位置 = 正午位置（南天高空）
-        renderCelestialBody(SUN_TEXTURE, SUN_SIZE,
+        renderCelestialBody(com.tairitsutek.newgc.client.compat.ShaderCompat.sunTexture(SUN_TEXTURE), SUN_SIZE,
                 SUN_INIT_AZIMUTH, SUN_INIT_ALTITUDE,
                 1.0f, 1.0f, 1.0f);
 

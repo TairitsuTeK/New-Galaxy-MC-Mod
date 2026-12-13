@@ -106,6 +106,7 @@ public final class HighAltitudeSky {
       priority = EventPriority.LOWEST
    )
    public static void onRenderSky(RenderLevelStageEvent event) {
+      if (com.tairitsutek.newgc.client.compat.ShaderCompat.shouldUseShaderSky()) return;
       if (event.getStage() == Stage.AFTER_SKY) {
          float fade = altitudeFade();
          if (!(fade <= 0.005F)) {
@@ -254,7 +255,7 @@ public final class HighAltitudeSky {
    private static void renderSun(float timeOfDay, float fade) {
       if (!(fade <= 0.12F)) {
          RenderSystem.setShader(GameRenderer::getPositionTexShader);
-         RenderSystem.setShaderTexture(0, SUN_TEXTURE);
+         RenderSystem.setShaderTexture(0, com.tairitsutek.newgc.client.compat.ShaderCompat.sunTexture(SUN_TEXTURE));
          RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, fade);
          RenderSystem.depthMask(false);
          RenderSystem.disableDepthTest();

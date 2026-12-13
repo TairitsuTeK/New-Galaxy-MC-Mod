@@ -61,6 +61,7 @@ public class CeresSkyRenderer {
 
     @SubscribeEvent
     public static void onRenderSky(RenderLevelStageEvent event) {
+        if (com.tairitsutek.newgc.client.compat.ShaderCompat.shouldUseShaderSky()) return;
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
 
         Minecraft mc = Minecraft.getInstance();
@@ -124,7 +125,7 @@ public class CeresSkyRenderer {
 
         // ==================== 太阳 ====================
         RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        RenderSystem.setShaderTexture(0, SUN_TEXTURE);
+        RenderSystem.setShaderTexture(0, com.tairitsutek.newgc.client.compat.ShaderCompat.sunTexture(SUN_TEXTURE));
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
 
         Tesselator sunTess = Tesselator.getInstance();

@@ -55,6 +55,7 @@ public final class SpaceSky {
 
     @SubscribeEvent
     public static void onRenderSky(RenderLevelStageEvent event) {
+        if (com.tairitsutek.newgc.client.compat.ShaderCompat.shouldUseShaderSky()) return;
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) {
             return;
         }

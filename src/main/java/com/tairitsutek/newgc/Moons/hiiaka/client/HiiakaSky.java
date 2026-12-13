@@ -61,6 +61,7 @@ public final class HiiakaSky {
 
     @SubscribeEvent
     public static void onRenderSky(RenderLevelStageEvent event) {
+        if (com.tairitsutek.newgc.client.compat.ShaderCompat.shouldUseShaderSky()) return;
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
 
         Minecraft mc = Minecraft.getInstance();
@@ -146,8 +147,8 @@ public final class HiiakaSky {
         float size = sizeFromAngular(angularDegrees);
 
         RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        RenderSystem.setShaderTexture(0, SUN_TEXTURE);
-        RenderSystem.setShaderColor(1.0f, 0.94f, 0.78f, 1.0f);
+        RenderSystem.setShaderTexture(0, com.tairitsutek.newgc.client.compat.ShaderCompat.sunTexture(SUN_TEXTURE));
+        com.tairitsutek.newgc.client.compat.ShaderCompat.applyAirlessSunColor(1.0f, 0.94f, 0.78f);
 
         Tesselator tessellator = Tesselator.getInstance();
         BufferBuilder buffer = tessellator.begin(
